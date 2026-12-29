@@ -196,3 +196,32 @@ describe('validateAssumptions', () => {
     expect(validateAssumptions({ ...A, opexPct: NaN })).toHaveLength(1);
   });
 });
+
+import { normalizeAssumptions } from './types';
+
+describe('normalizeAssumptions', () => {
+  it('fills missing keys with defaults', () => {
+    const r = normalizeAssumptions({ vacancyPct: 0.08 });
+    expect(r.ok && r.value).toEqual({ ...A, vacancyPct: 0.08 });
+  });
+  it('drops unknown keys, including prototype tricks', () => {
+    const r = normalizeAssumptions(JSON.parse('{"evil": 1, "__proto__": {"x": 1}, "opexPct": 0.4}'));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(Object.keys(r.value).sort()).toEqual(Object.keys(A).sort());
+      expect(r.value.opexPct).toBe(0.4);
+    }
+  });
+  it('refuses strings that look like numbers rather than coercing them', () => {
+    const r = normalizeAssumptions({ mortgageRate: '0.07' });
+    expect(r.ok).toBe(false);
+  });
+  it('refuses out-of-range values and lists every problem', () => {
+    const r = normalizeAssumptions({ vacancyPct: 5, loanYears: 0 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors).toHaveLength(2);
+  });
+  it('refuses non-objects', () => {
+    for (const bad of [null, 'x', 3, [1, 2]]) expect(normalizeAssumptions(bad).ok).toBe(false);
+  });
+});

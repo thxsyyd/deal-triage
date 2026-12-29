@@ -81,3 +81,26 @@ export function validateAssumptions(a: Assumptions): string[] {
   }
   return errors;
 }
+
+export type Normalized =
+  | { ok: true; value: Assumptions }
+  | { ok: false; errors: string[] };
+
+/**
+ * Turn untrusted input (a request body, a stored row) into a full Assumptions
+ * object. Missing keys take the default, unknown keys are dropped, and anything
+ * out of range is refused rather than clamped. The API and the UI both call
+ * this, so the server never stores a value the client would reject.
+ */
+export function normalizeAssumptions(input: unknown): Normalized {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return { ok: false, errors: ['assumptions must be an object'] };
+  }
+  const src = input as Record<string, unknown>;
+  const value = { ...DEFAULT_ASSUMPTIONS };
+  for (const key of Object.keys(DEFAULT_ASSUMPTIONS) as (keyof Assumptions)[]) {
+    if (Object.prototype.hasOwnProperty.call(src, key)) value[key] = src[key] as number;
+  }
+  const errors = validateAssumptions(value);
+  return errors.length ? { ok: false, errors } : { ok: true, value };
+}

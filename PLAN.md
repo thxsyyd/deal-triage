@@ -1,8 +1,9 @@
 # Plan: front end
 
 Drafted from SPEC.md for Daisy to review before any UI code is written.
-Each task is one slice: built, tested, committed, then checked by a separate
-reviewer agent before the next one starts.
+Each task is one slice: built, tested and committed on its own. A separate
+reviewer agent checks every two slices (Daisy's call, to stay inside the
+time budget; per-slice review was costing more than it caught).
 
 ## Shape of the app
 

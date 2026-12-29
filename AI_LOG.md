@@ -113,6 +113,15 @@ Vercel's default `public` cache header (now `private, no-store`).
 It also suggested an SPA rewrite for deep links; I left it out because the
 plan has no client-side routes, and noted why in the decision log.
 
+### Ranking module (T1)
+
+Expected ids and counts in `rank.test.ts` come from a throwaway Python script
+that re-derives every formula without importing the TypeScript, so the tests
+compare the module with an outside answer. Writing that script surfaced a
+product question the spec had not settled: P022, third in the rental ranking,
+has status Pending and is probably already under contract. Left to Daisy
+rather than decided in code.
+
 *(more as they come up)*
 
 ## How I verified the work
