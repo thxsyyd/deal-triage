@@ -8,6 +8,8 @@ import { usd, pct, share } from './format';
 import { AssumptionsPanel } from './components/AssumptionsPanel';
 import type { SaveState } from './components/AssumptionsPanel';
 import { Breakdown } from './components/Breakdown';
+import { Shortlist, VISIT_GOAL } from './components/Shortlist';
+import type { ShortlistItem } from './lib/api';
 import './styles.css';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
@@ -20,13 +22,17 @@ export default function App() {
   const [save, setSave] = useState<SaveState>('idle');
   const [reset, setReset] = useState<AssumptionKey[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [picks, setPicks] = useState<ShortlistItem[]>([]);
+  const [showList, setShowList] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    Promise.all([api.properties(), api.getAssumptions().catch(() => null)])
-      .then(([props, saved]) => {
+    Promise.all([api.properties(), api.getAssumptions().catch(() => null), api.shortlist().catch(() => [])])
+      .then(([props, saved, list]) => {
         if (!live) return;
         setProperties(props);
+        setPicks(list);
         if (saved) {
           setAssumptions(saved.assumptions);
           setReset(saved.reset ?? []);
@@ -58,7 +64,59 @@ export default function App() {
     }, 600);
   }, []);
 
+  // Optimistic: the star flips at once and rolls back if the server refuses.
+  const togglePick = useCallback(
+    (x: Analyzed) => {
+      const id = x.property.id;
+      const had = picks.some((p) => p.property_id === id);
+      if (had) {
+        setPicks((ps) => ps.filter((p) => p.property_id !== id));
+        api.removeFromShortlist(id).catch(() => {
+          setPicks(picks);
+          setToast('Could not remove it. Try again.');
+        });
+        return;
+      }
+      const item: ShortlistItem = { property_id: id, strategy, note: '', created_at: new Date().toISOString() };
+      const next = [...picks, item];
+      setPicks(next);
+      if (next.length > VISIT_GOAL) setToast(`${next.length} picked. You planned to visit ${VISIT_GOAL}.`);
+      api.addToShortlist(id, strategy).catch(() => {
+        setPicks((ps) => ps.filter((p) => p.property_id !== id));
+        setToast('Could not save that pick. Try again.');
+      });
+    },
+    [picks, strategy],
+  );
+
+  const saveNote = useCallback(
+    async (id: string, note: string) => {
+      const item = picks.find((p) => p.property_id === id);
+      if (!item) return;
+      await api.addToShortlist(id, item.strategy, note);
+      setPicks((ps) => ps.map((p) => (p.property_id === id ? { ...p, note } : p)));
+    },
+    [picks],
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const picked = useMemo(() => new Set(picks.map((p) => p.property_id)), [picks]);
+
   const ranked = useMemo(() => rank(analyzeAll(properties, assumptions), strategy), [properties, assumptions, strategy]);
+
+  const analyzedById = useMemo(() => new Map([...ranked.passing, ...ranked.failing].map((x) => [x.property.id, x])), [ranked]);
+  const cardProps = (x: Analyzed) => ({
+    x, strategy, a: assumptions,
+    open: openId === x.property.id,
+    onToggle: () => setOpenId(openId === x.property.id ? null : x.property.id),
+    picked: picked.has(x.property.id),
+    onPick: () => togglePick(x),
+  });
 
   return (
     <div className="page">
@@ -72,6 +130,10 @@ export default function App() {
             </p>
           )}
         </div>
+        <button className={`pill ${picks.length > VISIT_GOAL ? 'over' : ''}`} onClick={() => setShowList(true)} aria-haspopup="dialog">
+          ★ Shortlist <strong>{picks.length}</strong>
+          <span className="sub">/{VISIT_GOAL}</span>
+        </button>
         <div className="switch" role="radiogroup" aria-label="Strategy">
           {(['flip', 'rental'] as Strategy[]).map((s) => (
             <button key={s} role="radio" aria-checked={strategy === s} className={strategy === s ? 'on' : ''} onClick={() => setStrategy(s)}>
@@ -94,7 +156,7 @@ export default function App() {
         <main>
           <ol className="cards">
             {ranked.passing.map((x, i) => (
-              <Card key={x.property.id} x={x} rank={i + 1} strategy={strategy} a={assumptions} open={openId === x.property.id} onToggle={() => setOpenId(openId === x.property.id ? null : x.property.id)} />
+              <Card key={x.property.id} rank={i + 1} {...cardProps(x)} />
             ))}
           </ol>
           {ranked.passing.length === 0 && <p className="status">Nothing passes with these assumptions.</p>}
@@ -107,18 +169,33 @@ export default function App() {
               </summary>
               <ol className="cards">
                 {ranked.failing.map((x) => (
-                  <Card key={x.property.id} x={x} strategy={strategy} a={assumptions} open={openId === x.property.id} onToggle={() => setOpenId(openId === x.property.id ? null : x.property.id)} />
+                  <Card key={x.property.id} {...cardProps(x)} />
                 ))}
               </ol>
             </details>
           )}
         </main>
       )}
+
+      {toast && <div className="toast" role="status">{toast}</div>}
+      {showList && (
+        <Shortlist
+          items={picks}
+          byId={analyzedById}
+          a={assumptions}
+          onClose={() => setShowList(false)}
+          onRemove={(id) => { const x = analyzedById.get(id); if (x) togglePick(x); }}
+          onNote={saveNote}
+        />
+      )}
     </div>
   );
 }
 
-function Card({ x, rank, strategy, a, open, onToggle }: { x: Analyzed; rank?: number; strategy: Strategy; a: Assumptions; open: boolean; onToggle: () => void }) {
+function Card({ x, rank, strategy, a, open, onToggle, picked, onPick }: {
+  x: Analyzed; rank?: number; strategy: Strategy; a: Assumptions;
+  open: boolean; onToggle: () => void; picked: boolean; onPick: () => void;
+}) {
   const p = x.property;
   const ok = passes(x, strategy);
   const pending = p.status === 'Pending';
@@ -136,6 +213,10 @@ function Card({ x, rank, strategy, a, open, onToggle }: { x: Analyzed; rank?: nu
           {usd(p.list_price)}
           <span className="sub">asking</span>
         </div>
+        <button className={`star ${picked ? 'on' : ''}`} aria-pressed={picked} onClick={onPick}
+          aria-label={picked ? `Remove ${p.address} from shortlist` : `Add ${p.address} to shortlist`}>
+          {picked ? '★' : '☆'}
+        </button>
       </div>
 
       <p className={`verdict ${ok ? 'pass' : 'fail'}`}>{verdict(x, strategy, a)}</p>
