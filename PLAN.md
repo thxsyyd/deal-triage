@@ -46,7 +46,7 @@ Verdict copy, so cards say *why* and not just a score. Numbers are from the seed
 - All finance math runs in the browser from `src/lib/finance.ts`, so changing
   an assumption updates instantly with no round trip.
 
-## Server work still missing
+## Server work (done)
 
 - `GET / PUT /api/assumptions` for AC6. PUT runs the same
   `validateAssumptions` the UI uses, so the server never stores a value the

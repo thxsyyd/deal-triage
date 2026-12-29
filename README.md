@@ -58,20 +58,25 @@ Cost: $0 a month on Vercel Hobby and Neon Free.
 
 ## Running locally
 
+Front end only, against the live API (quickest):
+
 ```bash
 git clone https://github.com/thxsyyd/deal-triage.git
 cd deal-triage
 npm ci
-cp .env.example .env          # then set DATABASE_URL to a Postgres connection string
-npm run db:setup              # creates tables, loads the 30 seed listings; safe to re-run
-npm run dev                   # http://localhost:5173
+npm run dev                   # http://localhost:5173, /api proxied to the deployed site
 ```
 
-`npm run dev` serves the front end and proxies `/api` to the deployed site,
-since Vite cannot run serverless functions. To point it elsewhere, set
-`API_ORIGIN`. To run the functions locally against your own database, use
-`npx vercel dev`.
+This reads and writes the production database under a random id for your
+browser. To use your own database instead:
 
+```bash
+cp .env.example .env          # set DATABASE_URL to your Postgres connection string
+npm run db:setup              # creates tables, loads the 30 listings; safe to re-run
+npx vercel dev                # runs the front end and the api/ functions locally
+```
+
+`API_ORIGIN=<url> npm run dev` points the dev proxy at any other deployment.
 Environment variables (names only): `DATABASE_URL`.
 
 ## Deploying
@@ -80,7 +85,8 @@ Environment variables (names only): `DATABASE_URL`.
 2. In the project, **Storage → Create Database → Neon**, connected to the project.
    This injects `DATABASE_URL` into the functions.
 3. Put the same connection string in a local `.env` and run `npm run db:setup`
-   once to create the tables and load the listings.
+   to create the tables and load the listings. Run it again whenever
+   `db/schema.sql` gains a table; it only creates what is missing.
 4. Every push to `main` deploys to production and runs CI.
 
 ## Tests

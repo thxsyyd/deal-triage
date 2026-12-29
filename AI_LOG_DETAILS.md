@@ -187,3 +187,23 @@ input off screen. Verified both in the browser myself.
 Known and left: while typing 500, the numbers show 50% for one keystroke
 before reverting. That is live preview working as designed; nothing out of
 range is ever kept.
+
+### "Not for me", added after Muse's acceptance check
+
+Built after Muse's rubric pass pointed out that dismissing a listing was part
+of the expected flow. The UI agent's pass on it found the happy path clean on
+desktop and phone, and four problems that only show when the server fails or
+for keyboard users:
+
+- A failed dismissal put the card back but not the shortlist pick it had
+  removed, so the pick and its note were lost. Failures now restore exactly
+  what they took.
+- A failed shortlist removal was swallowed, leaving a house both dismissed and
+  shortlisted. Now it says so and shows the pick again.
+- Undo re-added the pick even when undoing the dismissal failed. The pick now
+  comes back only after the dismissal is really gone.
+- Keyboard focus fell to the page after dismissing, and Undo was about 24 tabs
+  away. Focus now lands on the same button of the next card.
+
+It also caught a number in my own decision log: "finance.ts and rank.ts with
+101 tests" when those two files have 84 and 101 is the whole suite.

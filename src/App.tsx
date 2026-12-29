@@ -157,6 +157,12 @@ export default function App() {
 
   const restore = useCallback(
     (id: string) => {
+      const list = dismissedRef.current;
+      const after = list[list.indexOf(id) + 1] ?? list[list.indexOf(id) - 1];
+      requestAnimationFrame(() => {
+        const btn = after && document.querySelector<HTMLElement>(`[data-restore="${after}"]`);
+        (btn || document.getElementById(`card-${id}`)?.querySelector<HTMLElement>('.link.quiet'))?.focus();
+      });
       setDismissed((d) => d.filter((x) => x !== id));
       enqueue(`d:${id}`, () => api.undismiss(id)).catch(() => {
         setDismissed((d) => (d.includes(id) ? d : [...d, id]));
@@ -167,40 +173,65 @@ export default function App() {
   );
 
   // "Not for me": out of the ranking whatever the math says, stored per browser.
-  // A dismissed pick also leaves the shortlist; Undo restores the dismissal.
+  // A dismissed pick also leaves the shortlist. Every failure puts back exactly
+  // what it took: a failed dismissal restores the pick and its note; Undo only
+  // re-adds the pick once the dismissal is really gone.
+  const repick = useCallback(
+    (pick: ShortlistItem) => {
+      const id = pick.property_id;
+      setPicks((ps) => (ps.some((p) => p.property_id === id) ? ps : [...ps, pick]));
+      return enqueue(id, () => api.addToShortlist(id, pick.strategy, pick.note)).catch(() => {
+        setPicks((ps) => ps.filter((p) => p.property_id !== id));
+        say('Could not put it back on your shortlist. Star it again.');
+      });
+    },
+    [enqueue, say],
+  );
+
   const dismiss = useCallback(
-    (x: Analyzed) => {
+    (x: Analyzed, nextFocusId?: string) => {
       if (dismissFailed) return;
       const id = x.property.id;
       if (dismissedRef.current.includes(id)) return;
       setDismissed((d) => [...d, id]);
       if (openId === id) setOpenId(null);
       const pick = picksRef.current.find((p) => p.property_id === id);
-      const wasPicked = !!pick;
       if (pick) {
         setPicks((ps) => ps.filter((p) => p.property_id !== id));
-        enqueue(id, () => api.removeFromShortlist(id)).catch(() => {});
+        enqueue(id, () => api.removeFromShortlist(id)).catch(() => {
+          // Still on the server's shortlist: show it again rather than pretend.
+          setPicks((ps) => (ps.some((p) => p.property_id === id) ? ps : [...ps, pick]));
+          say(`${x.property.address} is dismissed but could not be taken off your shortlist.`);
+        });
       }
-      enqueue(`d:${id}`, () => api.dismiss(id)).catch(() => {
-        setDismissed((d) => d.filter((v) => v !== id));
-        say('Could not dismiss it. Try again.');
-      });
-      say(`${x.property.address} dismissed${wasPicked ? ' and taken off your shortlist' : ''}.`, {
+      enqueue(`d:${id}`, () => api.dismiss(id)).then(
+        () => {},
+        () => {
+          setDismissed((d) => d.filter((v) => v !== id));
+          if (pick) repick(pick);
+          say('Could not dismiss it. Try again.');
+        },
+      );
+      say(`${x.property.address} dismissed${pick ? ' and taken off your shortlist' : ''}.`, {
         label: 'Undo',
         run: () => {
-          restore(id);
-          // Undo means undo all of it: the pick comes back with its strategy and note.
-          if (pick) {
-            setPicks((ps) => (ps.some((p) => p.property_id === id) ? ps : [...ps, pick]));
-            enqueue(id, () => api.addToShortlist(id, pick.strategy, pick.note)).catch(() => {
-              setPicks((ps) => ps.filter((p) => p.property_id !== id));
-              say('Could not put it back on your shortlist. Star it again.');
-            });
-          }
+          setDismissed((d) => d.filter((v) => v !== id));
+          enqueue(`d:${id}`, () => api.undismiss(id)).then(
+            () => { if (pick) repick(pick); },
+            () => {
+              setDismissed((d) => (d.includes(id) ? d : [...d, id]));
+              say('Could not undo. It is still dismissed.');
+            },
+          );
         },
       });
+      // The button the keyboard was on is gone; land on the same button of the next card.
+      requestAnimationFrame(() => {
+        const next = nextFocusId && document.querySelector<HTMLElement>(`#card-${nextFocusId} .link.quiet`);
+        (next || document.querySelector<HTMLElement>('.toast-action'))?.focus();
+      });
     },
-    [dismissFailed, openId, enqueue, say, restore],
+    [dismissFailed, openId, enqueue, say, repick],
   );
 
   const closeList = useCallback(() => setShowList(false), []);
@@ -247,6 +278,8 @@ export default function App() {
     () => new Map([...ranked.passing, ...ranked.failing, ...ranked.dismissed].map((x) => [x.property.id, x])),
     [ranked],
   );
+  const order = [...ranked.passing, ...ranked.failing].map((x) => x.property.id);
+  const nextCardId = (id: string) => order[order.indexOf(id) + 1] ?? order[order.indexOf(id) - 1];
   const cardProps = (x: Analyzed) => ({
     x, strategy, a: assumptions,
     open: openId === x.property.id,
@@ -254,7 +287,7 @@ export default function App() {
     picked: picked.has(x.property.id),
     onPick: () => togglePick(x),
     pickDisabled: picksFailed,
-    onDismiss: () => dismiss(x),
+    onDismiss: () => dismiss(x, nextCardId(x.property.id)),
     dismissDisabled: dismissFailed,
   });
 
@@ -336,7 +369,7 @@ export default function App() {
                         <span className="sub"> {x.property.city} · {usd(x.property.list_price)}</span>
                         <p className="sub gone-verdict">{verdict(x, strategy, assumptions)}</p>
                       </div>
-                      <button className="link" onClick={() => restore(x.property.id)} aria-label={`Restore ${x.property.address}`}>
+                      <button className="link" data-restore={x.property.id} onClick={() => restore(x.property.id)} aria-label={`Restore ${x.property.address}`}>
                         Restore
                       </button>
                     </div>

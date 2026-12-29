@@ -56,8 +56,9 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
 - Rental: passes if cash flow is positive and DSCR, as shown to two decimals,
   is at least the floor (1.25). Ranked by cash-on-cash, DSCR as tie-breaker.
 - Pending listings that pass go after every available one (Daisy, 2026-12-28).
-- Failing listings are ordered closest miss first: flip by smallest overshoot,
-  rental by highest DSCR.
+- Failing listings are ordered closest miss first: flip by the worse of its two
+  shortfalls (dollars over the ceiling, or dollars lost after costs), rental by
+  highest DSCR.
 - Money is compared in cents and DSCR at two decimals, so the verdict text and
   the pass/fail colour always agree.
 
