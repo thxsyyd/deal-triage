@@ -40,7 +40,18 @@ Conventions I chose where investors disagree, kept after review:
 
 ## What broke
 
-*(to write)*
+- **First deploy never happened.** I refreshed the Vercel page before clicking
+  Deploy, so the project existed with no build. The URL returned 404 and
+  GitHub showed no deployments. Fixed by pushing a commit, which triggers a
+  production build through the Git integration.
+- **Not broken, but checked, because it was the likeliest failure:** the API
+  functions import with `.js` extensions under `"type": "module"`, and
+  `api/assumptions.ts` reaches into `src/`. Both load on Vercel.
+- **Persistence across redeploy (AC7):** wrote a shortlist row with a throwaway
+  browser id, pushed, waited for the new build (front-end bundle hash changed),
+  read the row back unchanged, then deleted it.
+
+*(more to write)*
 
 ## Hosting and cost
 
