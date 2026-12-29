@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Assumptions, AssumptionKey, Property, Strategy } from './lib/types';
 import { DEFAULT_ASSUMPTIONS } from './lib/types';
 import { analyzeAll, rank, verdict, passes, failingHeading } from './lib/rank';
+import { dscr2 } from './lib/finance';
 import type { Analyzed } from './lib/rank';
 import { api } from './lib/api';
 import { usd, pct, share } from './format';
 import { AssumptionsPanel } from './components/AssumptionsPanel';
-import type { SaveState } from './components/AssumptionsPanel';
+import { createSaver } from './lib/saver';
+import type { SaveState } from './lib/saver';
 import { Breakdown } from './components/Breakdown';
 import { Shortlist, VISIT_GOAL } from './components/Shortlist';
 import type { ShortlistItem } from './lib/api';
@@ -25,17 +27,23 @@ export default function App() {
   const [picks, setPicks] = useState<ShortlistItem[]>([]);
   const [showList, setShowList] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [locked, setLocked] = useState<string | null>(null);
+  const [failingOpen, setFailingOpen] = useState(false);
 
   useEffect(() => {
     let live = true;
-    Promise.all([api.properties(), api.getAssumptions().catch(() => null), api.shortlist().catch(() => [])])
+    Promise.all([api.properties(), api.getAssumptions().catch(() => null), api.shortlist().catch(() => null)])
       .then(([props, saved, list]) => {
         if (!live) return;
         setProperties(props);
-        setPicks(list);
+        if (list) setPicks(list);
+        else setToast('Could not load your shortlist. Reload to try again.');
         if (saved) {
           setAssumptions(saved.assumptions);
           setReset(saved.reset ?? []);
+        } else {
+          // Editing now would PUT defaults over whatever is stored. Show defaults, but read-only.
+          setLocked('Could not load your saved assumptions, so these are the defaults and editing is paused. Reload to try again.');
         }
         setLoad({ state: 'ready' });
       })
@@ -45,24 +53,30 @@ export default function App() {
     };
   }, []);
 
-  // Save 600 ms after the last valid edit. Each save gets a number; a response
-  // that arrives after a newer save started is ignored, so the status shown
-  // always belongs to the latest values.
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const seq = useRef(0);
-  const changeAssumptions = useCallback((next: Assumptions) => {
-    setAssumptions(next);
-    setReset([]);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      const mine = ++seq.current;
-      setSave('saving');
-      api.putAssumptions(next).then(
-        () => mine === seq.current && setSave('saved'),
-        () => mine === seq.current && setSave('error'),
-      );
-    }, 600);
-  }, []);
+  // Ordered, debounced saves (see lib/saver.ts). A pending edit is flushed with
+  // keepalive when the page is hidden, so "change one, refresh" never loses it.
+  const saver = useMemo(
+    () => createSaver<Assumptions>((value, { keepalive }) => api.putAssumptions(value, { keepalive }), setSave),
+    [],
+  );
+  useEffect(() => {
+    const flush = () => saver.flush(true);
+    const onHide = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [saver]);
+  const changeAssumptions = useCallback(
+    (next: Assumptions) => {
+      setAssumptions(next);
+      setReset([]);
+      saver.schedule(next);
+    },
+    [saver],
+  );
 
   // Optimistic: the star flips at once and rolls back if the server refuses.
   const togglePick = useCallback(
@@ -109,6 +123,12 @@ export default function App() {
 
   const ranked = useMemo(() => rank(analyzeAll(properties, assumptions), strategy), [properties, assumptions, strategy]);
 
+  // A card the user opened stays visible: if a strategy switch or an edit moves
+  // it into the failing section, that section opens.
+  useEffect(() => {
+    if (openId && ranked.failing.some((x) => x.property.id === openId)) setFailingOpen(true);
+  }, [openId, ranked]);
+
   const analyzedById = useMemo(() => new Map([...ranked.passing, ...ranked.failing].map((x) => [x.property.id, x])), [ranked]);
   const cardProps = (x: Analyzed) => ({
     x, strategy, a: assumptions,
@@ -134,16 +154,20 @@ export default function App() {
           ★ Shortlist <strong>{picks.length}</strong>
           <span className="sub">/{VISIT_GOAL}</span>
         </button>
-        <div className="switch" role="radiogroup" aria-label="Strategy">
+        <div className="switch" role="group" aria-label="Strategy">
           {(['flip', 'rental'] as Strategy[]).map((s) => (
-            <button key={s} role="radio" aria-checked={strategy === s} className={strategy === s ? 'on' : ''} onClick={() => setStrategy(s)}>
+            <button key={s} aria-pressed={strategy === s} className={strategy === s ? 'on' : ''} onClick={() => setStrategy(s)}>
               {s === 'flip' ? 'Flip' : 'Rental'}
             </button>
           ))}
         </div>
       </header>
 
-      <AssumptionsPanel a={assumptions} strategy={strategy} onChange={changeAssumptions} save={save} reset={reset} />
+      {load.state === 'ready' ? (
+        <AssumptionsPanel a={assumptions} strategy={strategy} onChange={changeAssumptions} save={save} reset={reset} locked={locked} />
+      ) : (
+        <section className="strip" aria-hidden="true"><span className="strip-label">Assumptions</span></section>
+      )}
 
       {load.state === 'loading' && <p className="status">Loading listings…</p>}
       {load.state === 'error' && (
@@ -162,7 +186,7 @@ export default function App() {
           {ranked.passing.length === 0 && <p className="status">Nothing passes with these assumptions.</p>}
 
           {ranked.failing.length > 0 && (
-            <details className="failing">
+            <details className="failing" open={failingOpen} onToggle={(e) => setFailingOpen((e.target as HTMLDetailsElement).open)}>
               <summary>
                 {failingHeading(ranked.failing.length, strategy, assumptions)}
                 <span className="hint">closest miss first</span>
@@ -229,8 +253,8 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick }: {
           </>
         ) : (
           <>
-            <Num label="Cash flow / year" value={usd(x.rental.annualCashFlow)} sub={`on ${usd(x.rental.cashInvested)} cash in`} />
-            <Num label="Cap rate" value={pct(x.rental.capRatePct)} sub="on asking price" />
+            <Num label="Cash-on-cash" value={pct(x.rental.cashOnCashPct)} sub={`${usd(x.rental.annualCashFlow)}/yr on ${usd(x.rental.cashInvested)} in`} />
+            <Num label="DSCR" value={x.rental.dscr === null ? 'no loan' : dscr2(x.rental.dscr).toFixed(2)} sub={`lender floor ${a.minDscr}`} />
           </>
         )}
       </dl>
@@ -241,7 +265,7 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick }: {
         <span className="sub"> · {p.days_listed}d listed</span>
       </p>
 
-      <button className="link more" aria-expanded={open} onClick={onToggle}>
+      <button className="link more" aria-expanded={open} onClick={onToggle} aria-label={`${open ? 'Hide' : 'Show'} the math for ${p.address}`}>
         {open ? 'Hide the math' : 'Show the math'}
       </button>
       {open && <Breakdown x={x} strategy={strategy} a={a} />}

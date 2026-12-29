@@ -113,8 +113,8 @@ describe('verdict text', () => {
     expect(verdict(x, 'flip', A)).toBe('Asking right at the 70% ceiling');
   });
 
-  it('rental pass shows cash-on-cash and DSCR', () => {
-    expect(verdict(by('P021'), 'rental', A)).toBe('14.7% cash-on-cash, DSCR 2.04');
+  it('rental pass says what the numbers mean in dollars', () => {
+    expect(verdict(by('P021'), 'rental', A)).toBe('Clears $11,723 a year after the mortgage');
   });
 
   it('rental fail below the lender floor names the floor', () => {
@@ -129,7 +129,7 @@ describe('verdict text', () => {
     const a = { ...A, minDscr: 1.15 };
     const [x] = analyzeAll([by('P003').property], a);
     expect(x.rental.passes).toBe(true);
-    expect(verdict(x, 'rental', a)).toMatch(/DSCR 1\.15$/);
+    expect(verdict(x, 'rental', a)).toMatch(/^Clears \$[\d,]+ a year after the mortgage$/);
   });
 
   it('never says "right at" for a listing that fails by cents', () => {
@@ -147,6 +147,7 @@ describe('verdict text', () => {
 
   it('shows a fractional ceiling as typed, not rounded', () => {
     expect(verdict(by('P001'), 'flip', { ...A, arvRule: 0.699 })).toMatch(/69\.9% ceiling$/);
+    expect(verdict(by('P001'), 'flip', { ...A, arvRule: 0.6875 })).toMatch(/68\.75% ceiling$/);
   });
 
   it('names a flip that clears the ceiling but loses money after costs', () => {
@@ -174,7 +175,7 @@ describe('verdict text', () => {
 
   it('an all-cash rental says so instead of showing a DSCR', () => {
     const [x] = analyzeAll([base], { ...A, downPaymentPct: 1 });
-    expect(verdict(x, 'rental', { ...A, downPaymentPct: 1 })).toMatch(/cash-on-cash, bought with cash$/);
+    expect(verdict(x, 'rental', { ...A, downPaymentPct: 1 })).toMatch(/^Clears \$[\d,]+ a year, bought with cash$/);
   });
 });
 

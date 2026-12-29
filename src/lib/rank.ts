@@ -62,9 +62,9 @@ export function rank(list: Analyzed[], s: Strategy): Ranked {
   };
 }
 
-const usd = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+const usd = (n: number) => `$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 /** 0.70 -> "70%", 0.699 -> "69.9%": never round a rule the user typed. */
-export const sharePct = (n: number) => `${+(n * 100).toFixed(1)}%`;
+export const sharePct = (n: number) => `${+(n * 100).toFixed(4)}%`;
 
 /**
  * One sentence that says why. Every branch keys off the same rounded figures
@@ -84,11 +84,11 @@ export function verdict(x: Analyzed, s: Strategy, a: Assumptions): string {
   if (cf <= 0) {
     return Math.round(cf) === 0 ? `No cash flow ${after}` : `Loses ${usd(cf)} a year ${after}`;
   }
-  const coc = `${r.cashOnCashPct.toFixed(1)}% cash-on-cash`;
-  if (r.dscr === null) return `${coc}, bought with cash`;
-  const d = dscr2(r.dscr).toFixed(2);
-  if (!r.passes) return `DSCR ${d}, under the ${a.minDscr} lender floor`;
-  return `${coc}, DSCR ${d}`;
+  // The card already shows cash-on-cash and DSCR, so a passing verdict says
+  // what those numbers mean in dollars rather than repeating them.
+  if (r.dscr === null) return `Clears ${usd(cf)} a year, bought with cash`;
+  if (!r.passes) return `DSCR ${dscr2(r.dscr).toFixed(2)}, under the ${a.minDscr} lender floor`;
+  return `Clears ${usd(cf)} a year after the mortgage`;
 }
 
 /** Heading for the collapsed section of listings that did not pass. */

@@ -148,6 +148,35 @@ closest rental miss (it is third; P017 is first), and my "loses money"
 example actually made $9,600. Both expectations now come from the
 independent script, not from memory.
 
+### Review of T3 to T6: the front end in a real browser
+
+The reviewer exported a fixed commit, ran it in headless Chrome against a mock
+API (no writes to production), and checked every line of the breakdown against
+its own Python for three listings, to the dollar. The math held. The input and
+save path did not:
+
+- **7.05 could not be typed.** Each valid keystroke changed the assumptions,
+  which cleared the field's draft, and React rewrote "7.0" back to "7"; the
+  next key produced "75". I had tested by setting whole values at once, which
+  is exactly the path that hides this. Fixed by keeping the typed text until
+  blur, then by switching to a text input: number inputs report half-typed
+  values like "7." differently across browsers, and my own keystroke
+  simulation hit the same trap, reading "" for "7." and saving 0% to the
+  database before I noticed (cleaned up).
+- **The UI and the database could disagree.** A failed load showed defaults
+  silently, and the next edit overwrote the saved row with them; edits during
+  loading were overwritten by the load; two saves could land out of order;
+  an edit followed by a quick refresh was lost. Saving now goes through one
+  small module, `lib/saver.ts`, with one request in flight, the latest value
+  queued, a keepalive flush on page hide, and tests that release fake server
+  responses out of order. Editing is locked when saved values fail to load.
+- **Blocked storage minted a new id per request**, so a shortlist pick would
+  vanish. The id is now kept in memory for the page.
+- Smaller: DSCR in the breakdown used a different rounding from the verdict,
+  rates were rounded on display (6.875% shown as 6.88%), the strategy switch
+  claimed to be a radio group without the keyboard behaviour, and thirty
+  "Show the math" buttons had the same accessible name.
+
 *(more as they come up)*
 
 ## How I verified the work

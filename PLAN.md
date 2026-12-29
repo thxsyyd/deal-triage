@@ -32,7 +32,7 @@ Verdict copy, so cards say *why* and not just a score. Numbers are from the seed
 |---|---|
 | Flip pass | Asking $36,000 under the 70% ceiling |
 | Flip fail | Asking $3,200 over the 70% ceiling |
-| Rental pass | 14.7% cash-on-cash, DSCR 2.04 |
+| Rental pass | Clears $11,723 a year after the mortgage (cash-on-cash and DSCR sit beside it on the card) |
 | Rental fail, thin | DSCR 1.02, under the 1.25 lender floor |
 | Rental fail, negative | Loses $N a year after the mortgage |
 
@@ -61,7 +61,7 @@ Verdict copy, so cards say *why* and not just a score. Numbers are from the seed
 | T3 | Client id and API hooks | Same id across reloads; requests carry it | AC6, AC7 |
 | T4 | List view: header counts, strategy switch, passing cards, collapsed failing section, estimate labels, Pending tag | Opens on Flip; 8 pass; switching to Rental shows 13 | AC1, AC2, AC3, AC8, AC9, AC12 |
 | T5 | Card detail | Each metric shows formula and assumption | AC4 |
-| T6 | Assumptions panel | Typing 5 for vacancy is refused; a valid change survives reload | AC5, AC6 |
+| T6 | Assumptions panel | Typing 500 for vacancy % is refused; a valid change survives reload | AC5, AC6 |
 | T7 | Shortlist drawer with notes and the 4th-pick nudge | Add, note, reload, still there; 4th shows nudge | AC7, AC13 |
 | T8 | Phone layout and CI | Full core flow at 375 px; GitHub Actions runs tests and build | AC10, AC11 |
 | T9 | Reviewer agent: end to end in a real browser, desktop and 375 px | Report with no blocking findings | all |
