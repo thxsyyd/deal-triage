@@ -1,5 +1,5 @@
 import type { Property, Assumptions, Strategy } from './types';
-import { analyzeFlip, analyzeRental } from './finance';
+import { analyzeFlip, analyzeRental, cents, dscr2 } from './finance';
 import type { FlipResult, RentalResult } from './finance';
 
 export interface Analyzed {
@@ -17,49 +17,83 @@ export function analyzeAll(properties: Property[], a: Assumptions): Analyzed[] {
 }
 
 export const passes = (x: Analyzed, s: Strategy) => (s === 'flip' ? x.flip.passes : x.rental.passes);
+export const isPending = (x: Analyzed) => x.property.status === 'Pending';
+
+const byId = (x: Analyzed, y: Analyzed) => x.property.id.localeCompare(y.property.id);
 
 /**
- * Flip: margin under the ceiling, then profit. Rental: cash-on-cash, then DSCR
- * (an all-cash buy has no DSCR and sorts as the safest). Id breaks any tie so
- * the order never depends on input order.
+ * Passing order. Pending listings go after every available one (Daisy's call:
+ * Maya has three visits and should not spend one on a house that is probably
+ * under contract). Then flip by margin under the ceiling, then profit; rental
+ * by cash-on-cash, then DSCR, with an all-cash buy (no DSCR) as the safest.
  */
-function compare(s: Strategy) {
-  return (x: Analyzed, y: Analyzed) => {
-    const d =
-      s === 'flip'
-        ? y.flip.margin - x.flip.margin || y.flip.profit - x.flip.profit
-        : y.rental.cashOnCashPct - x.rental.cashOnCashPct ||
-          (y.rental.dscr ?? Infinity) - (x.rental.dscr ?? Infinity);
-    return d || x.property.id.localeCompare(y.property.id);
-  };
+function passingOrder(s: Strategy) {
+  return (x: Analyzed, y: Analyzed) =>
+    Number(isPending(x)) - Number(isPending(y)) ||
+    (s === 'flip'
+      ? y.flip.margin - x.flip.margin || cents(y.flip.profit) - cents(x.flip.profit)
+      : y.rental.cashOnCashPct - x.rental.cashOnCashPct ||
+        (y.rental.dscr ?? Infinity) - (x.rental.dscr ?? Infinity)) ||
+    byId(x, y);
+}
+
+/**
+ * Failing order: closest miss first. Flip: smallest overshoot of the ceiling.
+ * Rental: highest DSCR, the gate a lender actually applies, then cash flow.
+ * An all-cash buy that still loses money has no DSCR and sorts last.
+ */
+function missOrder(s: Strategy) {
+  return (x: Analyzed, y: Analyzed) =>
+    (s === 'flip'
+      ? y.flip.margin - x.flip.margin || cents(y.flip.profit) - cents(x.flip.profit)
+      : (y.rental.dscr ?? -Infinity) - (x.rental.dscr ?? -Infinity) ||
+        y.rental.annualCashFlow - x.rental.annualCashFlow) || byId(x, y);
 }
 
 export interface Ranked {
   passing: Analyzed[];
-  /** Closest miss first, so a near-deal is the first thing she sees when she expands. */
   failing: Analyzed[];
 }
 
 export function rank(list: Analyzed[], s: Strategy): Ranked {
-  const sorted = [...list].sort(compare(s));
-  return { passing: sorted.filter((x) => passes(x, s)), failing: sorted.filter((x) => !passes(x, s)) };
+  return {
+    passing: list.filter((x) => passes(x, s)).sort(passingOrder(s)),
+    failing: list.filter((x) => !passes(x, s)).sort(missOrder(s)),
+  };
 }
 
 const usd = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const pct = (n: number) => `${Math.round(n * 100)}%`;
+/** 0.70 -> "70%", 0.699 -> "69.9%": never round a rule the user typed. */
+export const sharePct = (n: number) => `${+(n * 100).toFixed(1)}%`;
 
-/** One sentence that says why, not just a score. */
+/**
+ * One sentence that says why. Every branch keys off the same rounded figures
+ * that `passes` uses, so the text can never contradict the verdict colour.
+ */
 export function verdict(x: Analyzed, s: Strategy, a: Assumptions): string {
   if (s === 'flip') {
-    const m = Math.round(x.flip.margin);
-    const rule = `${pct(a.arvRule)} ceiling`;
-    if (m === 0) return `Asking right at the ${rule}`;
-    return m > 0 ? `Asking ${usd(m)} under the ${rule}` : `Asking ${usd(m)} over the ${rule}`;
+    const f = x.flip;
+    const rule = `${sharePct(a.arvRule)} ceiling`;
+    if (f.margin < 0) return `Asking ${usd(Math.min(f.margin, -1))} over the ${rule}`;
+    if (!f.passes) return `Under the ${rule}, but loses ${usd(f.profit)} after costs`;
+    return Math.round(f.margin) === 0 ? `Asking right at the ${rule}` : `Asking ${usd(f.margin)} under the ${rule}`;
   }
   const r = x.rental;
+  const cf = cents(r.annualCashFlow);
+  const after = r.annualDebtService > 0 ? 'after the mortgage' : 'after operating costs';
+  if (cf <= 0) {
+    return Math.round(cf) === 0 ? `No cash flow ${after}` : `Loses ${usd(cf)} a year ${after}`;
+  }
   const coc = `${r.cashOnCashPct.toFixed(1)}% cash-on-cash`;
-  if (r.annualCashFlow <= 0) return `Loses ${usd(r.annualCashFlow)} a year after the mortgage`;
   if (r.dscr === null) return `${coc}, bought with cash`;
-  if (r.dscr < a.minDscr) return `DSCR ${r.dscr.toFixed(2)}, under the ${a.minDscr} lender floor`;
-  return `${coc}, DSCR ${r.dscr.toFixed(2)}`;
+  const d = dscr2(r.dscr).toFixed(2);
+  if (!r.passes) return `DSCR ${d}, under the ${a.minDscr} lender floor`;
+  return `${coc}, DSCR ${d}`;
+}
+
+/** Heading for the collapsed section of listings that did not pass. */
+export function failingHeading(n: number, s: Strategy, a: Assumptions): string {
+  return s === 'flip'
+    ? `${n} more don't clear the ${sharePct(a.arvRule)} rule or lose money`
+    : `${n} more lose money or miss the ${a.minDscr} DSCR floor`;
 }

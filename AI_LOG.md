@@ -122,6 +122,32 @@ product question the spec had not settled: P022, third in the rental ranking,
 has status Pending and is probably already under contract. Left to Daisy
 rather than decided in code.
 
+### Review of T1 + T2: rounding edges
+
+The reviewer matched my ranking against its own script across eight sets of
+assumptions with zero differences, then went looking at the edges, which is
+where the real bugs were:
+
+- **The text could contradict the colour.** With the DSCR floor set to 1.15,
+  P003 (DSCR 1.1494) showed "DSCR 1.15, under the 1.15 lender floor". The
+  check used the raw number and the text used the rounded one. Pass/fail now
+  uses DSCR at two decimals, the figure on screen; money is compared in cents.
+- **Float noise.** 0.7 × ARV is not an integer for 7 of 30 listings, so a
+  price exactly at the ceiling computed as $0.00000000001 over and failed.
+- **Loosening the 70% rule could pass money-losing flips.** At 90%, seven
+  "passing" flips lost money. Flip now also requires positive profit, and the
+  rule is capped at 85%.
+- **"Type 5 for vacancy" in my own acceptance criteria was wrong.** The UI
+  shows percent, so 5 means 5% and is valid. AC5 now tests 500.
+- 12 of 34 mutants survived, including hard-coding the DSCR floor, which is
+  exactly what step 4 of the core flow relies on. Tests added for each.
+
+Two tests I wrote for these fixes failed on first run, and both times the
+code was right and my expectation was wrong: I had guessed P003 was the
+closest rental miss (it is third; P017 is first), and my "loses money"
+example actually made $9,600. Both expectations now come from the
+independent script, not from memory.
+
 *(more as they come up)*
 
 ## How I verified the work

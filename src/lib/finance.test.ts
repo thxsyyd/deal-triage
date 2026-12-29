@@ -30,6 +30,9 @@ describe('monthlyPayment', () => {
   it('refuses a zero-year term on a real loan instead of reporting no debt', () => {
     expect(() => monthlyPayment(117_000, 0.07, 0)).toThrow(RangeError);
   });
+  it('treats a vanishingly small rate as zero instead of dividing by zero', () => {
+    expect(monthlyPayment(120_000, 1e-16, 10)).toBeCloseTo(1000, 6);
+  });
   it('refuses a term that rounds to zero months', () => {
     expect(() => monthlyPayment(117_000, 0.07, 0.01)).toThrow(RangeError);
   });
@@ -197,7 +200,7 @@ describe('validateAssumptions', () => {
   });
 });
 
-import { normalizeAssumptions } from './types';
+import { normalizeAssumptions, salvageAssumptions, fieldErrors, toDisplay, fromDisplay } from './types';
 
 describe('normalizeAssumptions', () => {
   it('fills missing keys with defaults', () => {
@@ -223,5 +226,44 @@ describe('normalizeAssumptions', () => {
   });
   it('refuses non-objects', () => {
     for (const bad of [null, 'x', 3, [1, 2]]) expect(normalizeAssumptions(bad).ok).toBe(false);
+  });
+});
+
+describe('field messages and display units', () => {
+  it('speaks in the units the user typed', () => {
+    expect(fieldErrors({ ...A, vacancyPct: 5 }).vacancyPct).toBe('Vacancy must be between 0% and 50%');
+    expect(fieldErrors({ ...A, loanYears: 0 }).loanYears).toBe('Loan term must be between 1 years and 40 years');
+  });
+  it('caps the 70% rule at 85%', () => {
+    expect(fieldErrors({ ...A, arvRule: 0.9 }).arvRule).toMatch(/between 40% and 85%/);
+    expect(fieldErrors({ ...A, arvRule: 0.85 }).arvRule).toBeUndefined();
+  });
+  it('accepts both ends of every range', () => {
+    const lo = normalizeAssumptions({ ...A, downPaymentPct: 0, minDscr: 0, loanYears: 1 });
+    const hi = normalizeAssumptions({ ...A, downPaymentPct: 1, minDscr: 3, loanYears: 40 });
+    expect(lo.ok && hi.ok).toBe(true);
+  });
+  it('round-trips percent display without float drift', () => {
+    expect(toDisplay('mortgageRate', 0.07)).toBe(7);
+    expect(fromDisplay('mortgageRate', 7.125)).toBe(0.07125);
+    expect(toDisplay('loanYears', 30)).toBe(30);
+  });
+});
+
+describe('salvageAssumptions', () => {
+  it('keeps valid fields and resets only the bad one', () => {
+    const r = salvageAssumptions({ ...A, vacancyPct: 0.08, arvRule: 0.95 });
+    expect(r.value.vacancyPct).toBe(0.08);
+    expect(r.value.arvRule).toBe(A.arvRule);
+    expect(r.reset).toEqual(['arvRule']);
+  });
+  it('fills keys an older version never stored, without calling them reset', () => {
+    const { minDscr: _drop, ...old } = A;
+    const r = salvageAssumptions(old);
+    expect(r.value.minDscr).toBe(A.minDscr);
+    expect(r.reset).toEqual([]);
+  });
+  it('resets everything for a row that is not an object', () => {
+    expect(salvageAssumptions('junk').reset).toHaveLength(Object.keys(A).length);
   });
 });

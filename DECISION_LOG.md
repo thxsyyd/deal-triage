@@ -26,6 +26,10 @@ Conventions I chose where investors disagree, kept after review:
   flow alone let 24 of 30 through, including one earning 0.23% cash-on-cash.
   1.25 is a common lender floor; with it, 13 pass.
 
+- **The 70% rule is capped at 85%, and a flip must also make money.** The
+  rule is a rough proxy for "leaves room for profit"; past 85% it stops being
+  one, so I refuse the setting rather than show passing flips that lose money.
+
 ## What I cut
 
 - **Client-side routing and the SPA rewrite that goes with it.** One page with

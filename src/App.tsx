@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Assumptions, Property, Strategy } from './lib/types';
 import { DEFAULT_ASSUMPTIONS } from './lib/types';
-import { analyzeAll, rank, verdict, passes } from './lib/rank';
+import { analyzeAll, rank, verdict, passes, failingHeading } from './lib/rank';
 import type { Analyzed } from './lib/rank';
 import { api } from './lib/api';
 import { usd, pct, share } from './format';
@@ -74,9 +74,7 @@ export default function App() {
           {ranked.failing.length > 0 && (
             <details className="failing">
               <summary>
-                {ranked.failing.length} more {strategy === 'flip'
-                  ? `don't clear the ${share(assumptions.arvRule)} rule`
-                  : `lose money or miss the ${assumptions.minDscr} DSCR floor`}
+                {failingHeading(ranked.failing.length, strategy, assumptions)}
                 <span className="hint">closest miss first</span>
               </summary>
               <ol className="cards">

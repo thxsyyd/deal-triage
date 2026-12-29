@@ -1,5 +1,10 @@
 import type { Property, Assumptions } from './types';
 
+/** Money is compared in cents so float noise (35999.99999999997) cannot flip a verdict. */
+export const cents = (n: number) => Math.round(n * 100) / 100;
+/** DSCR is shown to two decimals; pass/fail uses the same figure the user sees. */
+export const dscr2 = (n: number) => Math.round(n * 100) / 100;
+
 /**
  * Monthly payment on a fully amortizing loan.
  *   M = P * [ r(1+r)^n ] / [ (1+r)^n - 1 ]
@@ -11,7 +16,8 @@ export function monthlyPayment(principal: number, annualRate: number, years: num
   const n = Math.round(years * 12);
   if (!(n > 0)) throw new RangeError('loan term must be at least one month when money is borrowed');
   const r = annualRate / 12;
-  if (r === 0) return principal / n;
+  // Below ~1e-12, 1 + r rounds to 1 in floating point and the formula divides by zero.
+  if (Math.abs(r) < 1e-12) return principal / n;
   const growth = Math.pow(1 + r, n);
   return (principal * r * growth) / (growth - 1);
 }
@@ -34,7 +40,7 @@ export interface FlipResult {
 
 export function analyzeFlip(p: Property, a: Assumptions): FlipResult {
   const maxOffer = p.arv_estimate * a.arvRule - p.repair_estimate;
-  const margin = maxOffer - p.list_price;
+  const margin = cents(maxOffer - p.list_price);
   const basis = p.list_price + p.repair_estimate;
   const closingCost = p.list_price * a.purchaseClosingPct;
   const holdingCost = basis * a.holdingCostMonthlyPct * a.holdingMonths;
@@ -50,7 +56,9 @@ export function analyzeFlip(p: Property, a: Assumptions): FlipResult {
     allInCost,
     profit,
     roiPct: allInCost > 0 ? (profit / allInCost) * 100 : 0,
-    passes: margin >= 0,
+    // Profit must also be positive: a user who loosens the ceiling past ~85%
+    // could otherwise "pass" a flip that loses money after costs.
+    passes: margin >= 0 && cents(profit) > 0,
   };
 }
 
@@ -108,6 +116,6 @@ export function analyzeRental(p: Property, a: Assumptions): RentalResult {
     cashOnCashPct: cashInvested > 0 ? (annualCashFlow / cashInvested) * 100 : 0,
     dscr,
     rentToCostPct: allIn > 0 ? (p.rent_estimate_monthly / allIn) * 100 : 0,
-    passes: annualCashFlow > 0 && (dscr === null || dscr >= a.minDscr),
+    passes: cents(annualCashFlow) > 0 && (dscr === null || dscr2(dscr) >= a.minDscr),
   };
 }

@@ -56,7 +56,7 @@ Verdict copy, so cards say *why* and not just a score. Numbers are from the seed
 
 | # | Slice | Done when | Covers |
 |---|---|---|---|
-| T1 | Ranking module: `rankFlip`, `rankRental`, verdict text | Tests: flip and rental top 3 differ on seed data; ties broken as SPEC says; verdict strings match the table above | AC2, AC3 |
+| T1 | Ranking module: `rank(list, strategy)`, `verdict`, `failingHeading` | Tests: flip and rental top 3 differ on seed data; ties broken as SPEC says; verdict strings match the table above | AC2, AC3 |
 | T2 | Assumptions API | Tests for validation; live PUT then GET round trip | AC5, AC6 |
 | T3 | Client id and API hooks | Same id across reloads; requests carry it | AC6, AC7 |
 | T4 | List view: header counts, strategy switch, passing cards, collapsed failing section, estimate labels, Pending tag | Opens on Flip; 8 pass; switching to Rental shows 13 | AC1, AC2, AC3, AC8, AC9, AC12 |

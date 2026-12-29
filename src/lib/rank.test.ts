@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { analyzeAll, rank, verdict } from './rank';
+import { analyzeAll, rank, verdict, failingHeading } from './rank';
 import { DEFAULT_ASSUMPTIONS as A } from './types';
 import type { Property } from './types';
 import seed from '../../data/properties.json';
@@ -26,14 +26,28 @@ describe('rank on seed data', () => {
     expect(ids(flip.passing)).toEqual(['P021', 'P023', 'P029', 'P004', 'P011', 'P017', 'P024', 'P022']);
   });
 
-  it('orders rentals by cash-on-cash', () => {
-    expect(ids(rental.passing).slice(0, 5)).toEqual(['P021', 'P004', 'P022', 'P024', 'P001']);
+  it('orders rentals by cash-on-cash, with Pending listings after every available one', () => {
+    expect(ids(rental.passing)).toEqual([
+      'P021', 'P004', 'P024', 'P001', 'P029', 'P023', 'P027', 'P026', 'P015', 'P006', // available
+      'P022', 'P028', 'P012', // Pending, still by cash-on-cash
+    ]);
+  });
+
+  it('keeps a Pending flip last even though its numbers pass', () => {
+    expect(ids(flip.passing).at(-1)).toBe('P022');
   });
 
   it('gives a flipper and a landlord different top three (one shared)', () => {
     const f = ids(flip.passing).slice(0, 3);
     const r = ids(rental.passing).slice(0, 3);
     expect(f.filter((id) => r.includes(id))).toEqual(['P021']);
+  });
+
+  it('orders failing rentals by how close they came to the DSCR floor', () => {
+    const d = rental.failing.map((x) => x.rental.dscr ?? -Infinity);
+    expect(d).toEqual([...d].sort((a, b) => b - a));
+    // From the independent script: P017 1.207, P011 1.190, P003 1.149
+    expect(ids(rental.failing).slice(0, 3)).toEqual(['P017', 'P011', 'P003']);
   });
 
   it('puts the closest miss first among failing flips', () => {
@@ -66,6 +80,22 @@ describe('rank tie-breaks', () => {
   });
 });
 
+describe('assumptions move the verdicts', () => {
+  it('a lower DSCR floor lets more rentals through', () => {
+    const loose = { ...A, minDscr: 1.0 };
+    const n = rank(analyzeAll(seed as Property[], loose), 'rental').passing.length;
+    expect(n).toBeGreaterThan(13);
+  });
+  it('a stricter 70% rule lets fewer flips through', () => {
+    const strict = { ...A, arvRule: 0.65 };
+    expect(rank(analyzeAll(seed as Property[], strict), 'flip').passing.length).toBeLessThan(8);
+  });
+  it('even at the loosest allowed ceiling, no passing flip loses money', () => {
+    const loosest = { ...A, arvRule: 0.85 };
+    for (const x of rank(analyzeAll(seed as Property[], loosest), 'flip').passing) expect(x.flip.profit).toBeGreaterThan(0);
+  });
+});
+
 describe('verdict text', () => {
   const by = (id: string) => all.find((x) => x.property.id === id)!;
 
@@ -95,8 +125,71 @@ describe('verdict text', () => {
     expect(verdict(by('P010'), 'rental', A)).toBe('Loses $3,689 a year after the mortgage');
   });
 
+  it('a DSCR that rounds to the floor passes, and says so (no "1.15 under 1.15")', () => {
+    const a = { ...A, minDscr: 1.15 };
+    const [x] = analyzeAll([by('P003').property], a);
+    expect(x.rental.passes).toBe(true);
+    expect(verdict(x, 'rental', a)).toMatch(/DSCR 1\.15$/);
+  });
+
+  it('never says "right at" for a listing that fails by cents', () => {
+    const [x] = analyzeAll([{ ...base, list_price: 110_000.4 }], A);
+    expect(x.flip.passes).toBe(false);
+    expect(verdict(x, 'flip', A)).toBe('Asking $1 over the 70% ceiling');
+  });
+
+  it('treats a price equal to a non-integer ceiling as passing despite float noise', () => {
+    // 0.7 x 163,850 - 30,000 = 84,695 exactly on paper; in floats it is 84,694.99999999999
+    const [x] = analyzeAll([{ ...base, arv_estimate: 163_850, repair_estimate: 30_000, list_price: 84_695 }], A);
+    expect(x.flip.passes).toBe(true);
+    expect(verdict(x, 'flip', A)).toBe('Asking right at the 70% ceiling');
+  });
+
+  it('shows a fractional ceiling as typed, not rounded', () => {
+    expect(verdict(by('P001'), 'flip', { ...A, arvRule: 0.699 })).toMatch(/69\.9% ceiling$/);
+  });
+
+  it('names a flip that clears the ceiling but loses money after costs', () => {
+    // A year of 2%/month holding plus 20% selling: 120k - (80k + 2.4k + 19.2k) - 24k = -5.6k
+    const a = { ...A, sellingCostPct: 0.2, holdingMonths: 12, holdingCostMonthlyPct: 0.02 };
+    const [x] = analyzeAll([{ ...base, arv_estimate: 120_000, repair_estimate: 0, list_price: 80_000 }], a);
+    expect(x.flip.margin).toBeGreaterThan(0);
+    expect(x.flip.passes).toBe(false);
+    expect(verdict(x, 'flip', a)).toBe('Under the 70% ceiling, but loses $5,600 after costs');
+  });
+
+  it('says "no cash flow" instead of "loses $0"', () => {
+    // 0% loan of 75k over 25y = 3,000/yr; rent 500 at 50% opex, no vacancy -> NOI 3,000
+    const a = { ...A, mortgageRate: 0, loanYears: 25, vacancyPct: 0, opexPct: 0.5 };
+    const [x] = analyzeAll([{ ...base, rent_estimate_monthly: 500 }], a);
+    expect(verdict(x, 'rental', a)).toBe('No cash flow after the mortgage');
+  });
+
+  it('an all-cash rental that loses money blames operating costs, not a mortgage', () => {
+    const a = { ...A, downPaymentPct: 1, opexPct: 0.9, vacancyPct: 0.2 };
+    const [x] = analyzeAll([base], a);
+    expect(x.rental.passes).toBe(false);
+    expect(verdict(x, 'rental', a)).toMatch(/^Loses \$[\d,]+ a year after operating costs$/);
+  });
+
   it('an all-cash rental says so instead of showing a DSCR', () => {
     const [x] = analyzeAll([base], { ...A, downPaymentPct: 1 });
     expect(verdict(x, 'rental', { ...A, downPaymentPct: 1 })).toMatch(/cash-on-cash, bought with cash$/);
+  });
+});
+
+describe('failingHeading', () => {
+  it('uses the user\'s rule and floor', () => {
+    expect(failingHeading(22, 'flip', { ...A, arvRule: 0.75 })).toBe("22 more don't clear the 75% rule or lose money");
+    expect(failingHeading(17, 'rental', { ...A, minDscr: 1.2 })).toBe('17 more lose money or miss the 1.2 DSCR floor');
+  });
+});
+
+describe('rental tie-break', () => {
+  it('breaks equal cash-on-cash by DSCR, all-cash first', () => {
+    const cashA = { ...A, downPaymentPct: 1 };
+    // Same property twice under all-cash: equal CoC, both DSCR null -> id order.
+    const r = rank(analyzeAll([{ ...base, id: 'B' }, { ...base, id: 'A' }], cashA), 'rental');
+    expect(r.passing.map((x) => x.property.id)).toEqual(['A', 'B']);
   });
 });

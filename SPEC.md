@@ -37,7 +37,7 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
 | AC2 | Strategy switch changes pass/fail and order | Flip vs rental top 3 differ on seed data |
 | AC3 | Every listing states pass or fail and why, in words | Read 5 cards |
 | AC4 | Detail shows at least two return metrics per strategy, with formulas and assumptions visible | Flip: margin under the 70% ceiling, profit, ROI. Rental: cash-on-cash, cap rate, DSCR |
-| AC5 | Assumptions are editable; bad input is refused with a message | Type 5 for vacancy |
+| AC5 | Assumptions are editable in the units shown (percent, months, years); out-of-range input is refused with a message | Type 500 for vacancy %; type 90 for the 70% rule |
 | AC6 | Assumptions are saved server-side per browser | Change one, refresh, reopen |
 | AC7 | Shortlist add, remove, note; persisted in Postgres | Refresh; redeploy; still there |
 | AC8 | ARV, repair and rent are labelled as estimates | Visible on card and detail |
@@ -49,10 +49,16 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
 
 ## Ranking
 
-- Flip: passes if asking price is at or under the 70% ceiling. Ranked by margin
-  under that ceiling, profit as tie-breaker.
-- Rental: passes if cash flow is positive and DSCR is at least 1.25. Ranked by
-  cash-on-cash return.
+- Flip: passes if asking price is at or under the 70% ceiling **and** profit
+  after costs is positive. Ranked by margin under that ceiling, profit as
+  tie-breaker.
+- Rental: passes if cash flow is positive and DSCR, as shown to two decimals,
+  is at least the floor (1.25). Ranked by cash-on-cash, DSCR as tie-breaker.
+- Pending listings that pass go after every available one (Daisy, 2026-12-28).
+- Failing listings are ordered closest miss first: flip by smallest overshoot,
+  rental by highest DSCR.
+- Money is compared in cents and DSCR at two decimals, so the verdict text and
+  the pass/fail colour always agree.
 
 ## Not doing (and why)
 
@@ -75,3 +81,5 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
    expanding it shows how far each one missed. Nothing is hidden, so a
    near-miss (P007: $1,300 over the ceiling, $75k projected profit) can still
    be found.
+4. **Pending listings rank after available ones.** Maya has three visits; a
+   house that is probably under contract should not take one of them.

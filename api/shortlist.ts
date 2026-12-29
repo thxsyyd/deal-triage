@@ -5,6 +5,9 @@ const hasNul = (s: string) => s.includes('\u0000'); // Postgres text rejects it
 const validId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 20 && !hasNul(v);
 // Count characters the way Postgres char_length does, not UTF-16 units, so emoji are not over-counted.
 const chars = (s: string) => [...s].length;
+// A lone UTF-16 surrogate is not valid text and Postgres rejects it with a 500.
+const malformed = (s: string) => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+const MAX_ITEMS = 50; // one investor; keeps a scripted client from filling the table
 
 export default guarded(async (req, res) => {
   if (!['GET', 'POST', 'DELETE'].includes(req.method ?? '')) {
@@ -35,10 +38,14 @@ export default guarded(async (req, res) => {
       return res.status(400).json({ error: 'propertyId must be a listing id of at most 20 characters' });
     if (strategy !== 'flip' && strategy !== 'rental')
       return res.status(400).json({ error: 'strategy must be flip or rental' });
-    if (typeof note !== 'string' || hasNul(note))
-      return res.status(400).json({ error: 'note must be a string' });
+    if (typeof note !== 'string' || hasNul(note) || malformed(note))
+      return res.status(400).json({ error: 'note must be a string of valid text' });
     if (chars(note) > 500)
       return res.status(400).json({ error: 'note must be at most 500 characters' });
+    const [{ n }] = await sql`
+      select count(*)::int as n from shortlist
+      where client_id = ${clientId} and property_id <> ${propertyId}`;
+    if (n >= MAX_ITEMS) return res.status(409).json({ error: `shortlist is limited to ${MAX_ITEMS} listings` });
     try {
       await sql`
         insert into shortlist (client_id, property_id, strategy, note)

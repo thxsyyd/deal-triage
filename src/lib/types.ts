@@ -56,51 +56,98 @@ export const DEFAULT_ASSUMPTIONS: Assumptions = {
   minDscr: 1.25,
 };
 
-/** Inclusive bounds. Anything outside is rejected, not clamped, so a typo is visible. */
-export const ASSUMPTION_LIMITS: Record<keyof Assumptions, [number, number]> = {
-  purchaseClosingPct: [0, 0.2],
-  arvRule: [0.4, 1],
-  sellingCostPct: [0, 0.2],
-  holdingMonths: [0, 36],
-  holdingCostMonthlyPct: [0, 0.05],
-  downPaymentPct: [0, 1],
-  mortgageRate: [0, 0.25],
-  loanYears: [1, 40],
-  vacancyPct: [0, 0.5],
-  opexPct: [0, 0.9],
-  minDscr: [0, 3],
+export type AssumptionKey = keyof Assumptions;
+
+export interface FieldSpec {
+  label: string;
+  /** How the UI shows it: a share is typed as a percent (0.05 shown as 5). */
+  unit: 'percent' | 'months' | 'years' | 'times';
+  min: number;
+  max: number;
+  step: number;
+  group: 'both' | 'flip' | 'rental';
+  help?: string;
+}
+
+/**
+ * Inclusive bounds, in stored units. Anything outside is refused, not clamped,
+ * so a typo is visible. The 70% rule tops out at 85%: past that, a listing can
+ * clear the ceiling and still lose money after selling and holding costs.
+ */
+export const FIELDS: Record<AssumptionKey, FieldSpec> = {
+  purchaseClosingPct:    { label: 'Buy-side closing',        unit: 'percent', min: 0,   max: 0.2,  step: 0.005, group: 'both',   help: 'of purchase price' },
+  arvRule:               { label: 'Max offer as % of ARV',   unit: 'percent', min: 0.4, max: 0.85, step: 0.01,  group: 'flip',   help: 'the 70% rule' },
+  sellingCostPct:        { label: 'Selling costs',           unit: 'percent', min: 0,   max: 0.2,  step: 0.005, group: 'flip',   help: 'of ARV' },
+  holdingMonths:         { label: 'Months to rehab and sell', unit: 'months', min: 0,   max: 36,   step: 1,     group: 'flip' },
+  holdingCostMonthlyPct: { label: 'Holding cost per month',  unit: 'percent', min: 0,   max: 0.05, step: 0.001, group: 'flip',   help: 'of price + repairs' },
+  downPaymentPct:        { label: 'Down payment',            unit: 'percent', min: 0,   max: 1,    step: 0.05,  group: 'rental' },
+  mortgageRate:          { label: 'Mortgage rate',           unit: 'percent', min: 0,   max: 0.25, step: 0.00125, group: 'rental', help: 'annual' },
+  loanYears:             { label: 'Loan term',               unit: 'years',   min: 1,   max: 40,   step: 1,     group: 'rental' },
+  vacancyPct:            { label: 'Vacancy',                 unit: 'percent', min: 0,   max: 0.5,  step: 0.01,  group: 'rental' },
+  opexPct:               { label: 'Operating expenses',      unit: 'percent', min: 0,   max: 0.9,  step: 0.01,  group: 'rental', help: 'of gross rent' },
+  minDscr:               { label: 'Lender DSCR floor',       unit: 'times',   min: 0,   max: 3,    step: 0.05,  group: 'rental' },
 };
 
-export function validateAssumptions(a: Assumptions): string[] {
-  const errors: string[] = [];
-  for (const key of Object.keys(ASSUMPTION_LIMITS) as (keyof Assumptions)[]) {
-    const v = a[key];
-    const [lo, hi] = ASSUMPTION_LIMITS[key];
-    if (typeof v !== 'number' || !Number.isFinite(v)) errors.push(`${key} must be a number`);
-    else if (v < lo || v > hi) errors.push(`${key} must be between ${lo} and ${hi}`);
+export const ASSUMPTION_KEYS = Object.keys(FIELDS) as AssumptionKey[];
+
+/** Stored value -> what the user types, and back. */
+export const toDisplay = (k: AssumptionKey, v: number) => (FIELDS[k].unit === 'percent' ? +(v * 100).toFixed(4) : v);
+export const fromDisplay = (k: AssumptionKey, v: number) => (FIELDS[k].unit === 'percent' ? +(v / 100).toFixed(8) : v);
+
+const suffix = { percent: '%', months: ' months', years: ' years', times: '×' } as const;
+const shown = (k: AssumptionKey, v: number) => `${toDisplay(k, v)}${suffix[FIELDS[k].unit]}`;
+
+/** Per-field messages in the units the user sees, e.g. "Vacancy must be between 0% and 50%". */
+export function fieldErrors(a: Record<string, unknown>): Partial<Record<AssumptionKey, string>> {
+  const out: Partial<Record<AssumptionKey, string>> = {};
+  for (const k of ASSUMPTION_KEYS) {
+    const v = a[k];
+    const f = FIELDS[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) out[k] = `${f.label} must be a number`;
+    else if (v < f.min || v > f.max) out[k] = `${f.label} must be between ${shown(k, f.min)} and ${shown(k, f.max)}`;
   }
-  return errors;
+  return out;
+}
+
+export function validateAssumptions(a: Assumptions): string[] {
+  return Object.values(fieldErrors(a as unknown as Record<string, unknown>)) as string[];
 }
 
 export type Normalized =
   | { ok: true; value: Assumptions }
-  | { ok: false; errors: string[] };
+  | { ok: false; errors: string[]; fields: Partial<Record<AssumptionKey, string>> };
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * Turn untrusted input (a request body, a stored row) into a full Assumptions
- * object. Missing keys take the default, unknown keys are dropped, and anything
- * out of range is refused rather than clamped. The API and the UI both call
- * this, so the server never stores a value the client would reject.
+ * Untrusted input (a request body) -> a full Assumptions object. Missing keys
+ * take the default, unknown keys are dropped, anything out of range is refused.
+ * The API and the UI both use this, so the server never stores a value the
+ * client would reject. A PUT is a full replace: send every field.
  */
 export function normalizeAssumptions(input: unknown): Normalized {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return { ok: false, errors: ['assumptions must be an object'] };
-  }
-  const src = input as Record<string, unknown>;
+  if (!isRecord(input)) return { ok: false, errors: ['assumptions must be an object'], fields: {} };
   const value = { ...DEFAULT_ASSUMPTIONS };
-  for (const key of Object.keys(DEFAULT_ASSUMPTIONS) as (keyof Assumptions)[]) {
-    if (Object.prototype.hasOwnProperty.call(src, key)) value[key] = src[key] as number;
+  for (const k of ASSUMPTION_KEYS) if (Object.prototype.hasOwnProperty.call(input, k)) value[k] = input[k] as number;
+  const fields = fieldErrors(value as unknown as Record<string, unknown>);
+  const errors = Object.values(fields) as string[];
+  return errors.length ? { ok: false, errors, fields } : { ok: true, value };
+}
+
+/**
+ * A stored row -> usable assumptions, keeping every valid field and resetting
+ * only the bad ones. Used on read, so tightening a limit later resets one
+ * field for an old user instead of silently wiping all eleven.
+ */
+export function salvageAssumptions(stored: unknown): { value: Assumptions; reset: AssumptionKey[] } {
+  if (!isRecord(stored)) return { value: { ...DEFAULT_ASSUMPTIONS }, reset: [...ASSUMPTION_KEYS] };
+  const value = { ...DEFAULT_ASSUMPTIONS };
+  const reset: AssumptionKey[] = [];
+  const bad = fieldErrors(stored);
+  for (const k of ASSUMPTION_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(stored, k)) continue; // new key: default, not a reset
+    if (bad[k]) reset.push(k);
+    else value[k] = stored[k] as number;
   }
-  const errors = validateAssumptions(value);
-  return errors.length ? { ok: false, errors } : { ok: true, value };
+  return { value, reset };
 }
