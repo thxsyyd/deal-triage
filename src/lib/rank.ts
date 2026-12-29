@@ -56,12 +56,23 @@ function missOrder(s: Strategy) {
 export interface Ranked {
   passing: Analyzed[];
   failing: Analyzed[];
+  /** Ruled out by hand, in the order they were dismissed, whatever the math says. */
+  dismissed: Analyzed[];
 }
 
-export function rank(list: Analyzed[], s: Strategy): Ranked {
+/**
+ * Splits the week into passing, failing and dismissed. A dismissed listing
+ * leaves the ranking entirely, so rank numbers and counts only cover what is
+ * still in play.
+ */
+export function rank(list: Analyzed[], s: Strategy, dismissedIds: readonly string[] = []): Ranked {
+  const out = new Set(dismissedIds);
+  const live = list.filter((x) => !out.has(x.property.id));
+  const byIdMap = new Map(list.map((x) => [x.property.id, x]));
   return {
-    passing: list.filter((x) => passes(x, s)).sort(passingOrder(s)),
-    failing: list.filter((x) => !passes(x, s)).sort(missOrder(s)),
+    passing: live.filter((x) => passes(x, s)).sort(passingOrder(s)),
+    failing: live.filter((x) => !passes(x, s)).sort(missOrder(s)),
+    dismissed: dismissedIds.map((id) => byIdMap.get(id)).filter((x): x is Analyzed => !!x),
   };
 }
 

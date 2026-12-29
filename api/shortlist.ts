@@ -1,8 +1,5 @@
-import { db, clientIdFrom, guarded } from './_db.js';
+import { db, clientIdFrom, guarded, hasNul, validListingId as validId } from './_db.js';
 
-const hasNul = (s: string) => s.includes('\u0000'); // Postgres text rejects it
-// Seed ids look like P001. A cap keeps absurd input from reaching the primary-key index.
-const validId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 20 && !hasNul(v);
 // Count characters the way Postgres char_length does, not UTF-16 units, so emoji are not over-counted.
 const chars = (s: string) => [...s].length;
 // A lone UTF-16 surrogate is not valid text and Postgres rejects it with a 500.

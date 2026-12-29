@@ -213,3 +213,25 @@ describe('rental tie-break', () => {
     expect(r.passing.map((x) => x.property.id)).toEqual(['A', 'B']);
   });
 });
+
+describe('dismissed listings', () => {
+  it('leave the ranking, and the next one moves up', () => {
+    const r = rank(all, 'flip', ['P021']);
+    expect(ids(r.passing)).toEqual(['P023', 'P029', 'P004', 'P011', 'P017', 'P024', 'P022']);
+    expect(ids(r.dismissed)).toEqual(['P021']);
+  });
+  it('are kept out of both strategies', () => {
+    const r = rank(all, 'rental', ['P021', 'P003']);
+    expect(ids(r.passing)).not.toContain('P021');
+    expect(ids(r.failing)).not.toContain('P003');
+    expect(r.passing.length + r.failing.length + r.dismissed.length).toBe(30);
+  });
+  it('keep the order they were dismissed in', () => {
+    expect(ids(rank(all, 'flip', ['P010', 'P002', 'P021']).dismissed)).toEqual(['P010', 'P002', 'P021']);
+  });
+  it('ignore ids that are not in the week', () => {
+    const r = rank(all, 'flip', ['NOPE']);
+    expect(r.dismissed).toEqual([]);
+    expect(r.passing).toHaveLength(8);
+  });
+});

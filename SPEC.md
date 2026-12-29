@@ -46,6 +46,7 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
 | AC11 | Finance logic has tests that run in CI | GitHub Actions green |
 | AC12 | Opens on Flip; failing listings sit collapsed below the passing ones, with how far each missed | First load |
 | AC13 | A 4th shortlist pick is allowed and shows a nudge | Add four |
+| AC14 | "Not for me" takes a listing out of the ranking, can be undone or restored, and is stored like the shortlist | Dismiss one, refresh, restore it |
 
 ## Ranking
 
@@ -83,3 +84,6 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
    be found.
 4. **Pending listings rank after available ones.** Maya has three visits; a
    house that is probably under contract should not take one of them.
+5. **"Not for me" (added late).** A listing can pass on the numbers and still be
+   wrong for her. Dismissing removes it from the ranking and the shortlist, can
+   be undone, and persists.

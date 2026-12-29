@@ -42,6 +42,10 @@ export const api = {
   shortlist: () => call<ShortlistItem[]>('/api/shortlist'),
   addToShortlist: (propertyId: string, strategy: Strategy, note = '', opts: { keepalive?: boolean } = {}) =>
     call<{ ok: true }>('/api/shortlist', { method: 'POST', body: JSON.stringify({ propertyId, strategy, note }), keepalive: opts.keepalive }),
+  dismissed: () => call<string[]>('/api/dismissed'),
+  dismiss: (propertyId: string) => call<{ ok: true }>('/api/dismissed', { method: 'POST', body: JSON.stringify({ propertyId }) }),
+  undismiss: (propertyId: string) =>
+    call<void>(`/api/dismissed?propertyId=${encodeURIComponent(propertyId)}`, { method: 'DELETE' }),
   removeFromShortlist: (propertyId: string) =>
     call<void>(`/api/shortlist?propertyId=${encodeURIComponent(propertyId)}`, { method: 'DELETE' }),
 };

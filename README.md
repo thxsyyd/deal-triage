@@ -30,6 +30,9 @@ estimates, so a single score with no reasoning is not something she can trust.
    everything at once and saves. Out-of-range input says why and changes nothing.
 6. **Star three.** The shortlist keeps a note per house and survives refresh
    and redeploy. A fourth pick is allowed, with a nudge.
+7. **"Not for me."** A house can pass on paper and still be wrong. Dismissing
+   takes it out of the ranking (and off the shortlist), with Undo, and it stays
+   dismissed across visits until restored from the bottom of the page.
 
 ## Key decisions
 
@@ -39,7 +42,7 @@ Full reasoning, alternatives and what I cut are in [DECISION_LOG.md](DECISION_LO
 2. **Two strategies, two sets of metrics.** Flip on margin under the 70% ceiling and profit; rental on cash-on-cash and DSCR.
 3. **Every number explains itself, every assumption is editable.** Estimates are labelled as estimates.
 
-Requirements and acceptance criteria: [SPEC.md](SPEC.md). Build plan: [PLAN.md](PLAN.md).
+Requirements and acceptance criteria: [SPEC.md](SPEC.md). Build plan: [PLAN.md](PLAN.md). Why the ranking formula is what it is: decision 2 in the decision log.
 
 ## Architecture
 
@@ -71,30 +74,39 @@ since Vite cannot run serverless functions. To point it elsewhere, set
 
 Environment variables (names only): `DATABASE_URL`.
 
+## Deploying
+
+1. Import the GitHub repo in Vercel. It detects Vite; no build settings to change.
+2. In the project, **Storage → Create Database → Neon**, connected to the project.
+   This injects `DATABASE_URL` into the functions.
+3. Put the same connection string in a local `.env` and run `npm run db:setup`
+   once to create the tables and load the listings.
+4. Every push to `main` deploys to production and runs CI.
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-84 tests, run on every push by GitHub Actions. They cover the finance math
+101 tests, run on every push by GitHub Actions. They cover the finance math
 (amortization pinned to published mortgage tables, every flip and rental
 figure on a hand-checked property), ranking and verdict text on the seed data
 (expected ids from an independent script, not from this code), rounding edges
 where the text could contradict pass/fail, assumption validation, and the
-client id.
+client id, the ordered save queue, and dismissals.
 
 ## AI usage
 
 Built with Claude Code as a pair, with a second agent as an independent
 reviewer after every two slices. What the AI got wrong and how it was caught:
-[AI_LOG.md](AI_LOG.md). Full transcript: *(link added at submission)*.
+[AI_LOG.md](AI_LOG.md) (one page), with every entry in [AI_LOG_DETAILS.md](AI_LOG_DETAILS.md). Full transcript: *(link added at submission)*.
 
 ## Known limitations
 
-- The shortlist belongs to one browser. Clearing storage or switching devices starts fresh.
+- The shortlist, dismissals and assumptions belong to one browser. Clearing storage or switching devices starts fresh.
 - No links to a single listing; cards open in place.
-- Two listings cannot be compared side by side.
+- Shortlisted listings cannot be compared side by side in a table.
 - ARV, repair and rent figures are taken as given. There is no comps model behind them.
 - Flip returns assume an all-cash purchase; hard-money financing is not modelled.
 - The seed data has some odd rows (a 4-bed, 3-bath duplex of 872 sq ft). They are shown as received, not corrected.

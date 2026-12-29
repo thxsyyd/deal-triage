@@ -31,3 +31,8 @@ export function guarded(fn: Handler): Handler {
     }
   };
 }
+
+export const hasNul = (s: string) => s.includes('\u0000'); // Postgres text rejects it
+/** Seed ids look like P001. A cap keeps absurd input from reaching the primary-key index. */
+export const validListingId = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= 20 && !hasNul(v);

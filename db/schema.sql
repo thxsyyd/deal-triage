@@ -37,3 +37,11 @@ create table if not exists assumptions (
   data       jsonb not null,
   updated_at timestamptz not null default now()
 );
+
+-- Listings the investor ruled out by hand ("not for me"), whatever the math says.
+create table if not exists dismissed (
+  client_id   text not null,
+  property_id text not null references properties(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  primary key (client_id, property_id)
+);

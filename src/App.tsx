@@ -26,10 +26,14 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [picks, setPicks] = useState<ShortlistItem[]>([]);
   const [showList, setShowList] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const say = useCallback((text: string, action?: Toast['action']) => setToast({ text, action, at: Date.now() }), []);
   const [locked, setLocked] = useState<string | null>(null);
   const [failingOpen, setFailingOpen] = useState(false);
   const [picksFailed, setPicksFailed] = useState(false);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [dismissFailed, setDismissFailed] = useState(false);
+  const [dismissedOpen, setDismissedOpen] = useState(false);
 
   // Ordered, debounced saves (see lib/saver.ts). A pending edit is flushed with
   // keepalive when the page is hidden, so "change one, refresh" never loses it.
@@ -54,10 +58,17 @@ export default function App() {
   }, [saver]);
   useEffect(() => {
     let live = true;
-    Promise.all([api.properties(), api.getAssumptions().catch(() => null), api.shortlist().catch(() => null)])
-      .then(([props, saved, list]) => {
+    Promise.all([
+      api.properties(),
+      api.getAssumptions().catch(() => null),
+      api.shortlist().catch(() => null),
+      api.dismissed().catch(() => null),
+    ])
+      .then(([props, saved, list, gone]) => {
         if (!live) return;
         setProperties(props);
+        if (gone) setDismissed(gone);
+        else setDismissFailed(true);
         if (list) setPicks(list);
         else setPicksFailed(true); // starring now would show a count that does not match the server
         const unsaved = takeUnsaved();
@@ -111,17 +122,17 @@ export default function App() {
         setPicks(before.filter((p) => p.property_id !== id));
         enqueue(id, () => api.removeFromShortlist(id)).catch(() => {
           setPicks((ps) => (ps.some((p) => p.property_id === id) ? ps : [...ps, before.find((p) => p.property_id === id)!]));
-          setToast('Could not remove it. Try again.');
+          say('Could not remove it. Try again.');
         });
         return;
       }
       const item: ShortlistItem = { property_id: id, strategy, note: '', created_at: new Date().toISOString() };
       const next = [...before, item];
       setPicks(next);
-      if (next.length > VISIT_GOAL) setToast(`${next.length} picked. You planned to visit ${VISIT_GOAL}.`);
+      if (next.length > VISIT_GOAL) say(`${next.length} picked. You planned to visit ${VISIT_GOAL}.`);
       enqueue(id, () => api.addToShortlist(id, strategy)).catch(() => {
         setPicks((ps) => ps.filter((p) => p.property_id !== id));
-        setToast('Could not save that pick. Try again.');
+        say('Could not save that pick. Try again.');
       });
     },
     [strategy, picksFailed, enqueue],
@@ -141,17 +152,71 @@ export default function App() {
     },
     [enqueue],
   );
+  const dismissedRef = useRef(dismissed);
+  dismissedRef.current = dismissed;
+
+  const restore = useCallback(
+    (id: string) => {
+      setDismissed((d) => d.filter((x) => x !== id));
+      enqueue(`d:${id}`, () => api.undismiss(id)).catch(() => {
+        setDismissed((d) => (d.includes(id) ? d : [...d, id]));
+        say('Could not restore it. Try again.');
+      });
+    },
+    [enqueue, say],
+  );
+
+  // "Not for me": out of the ranking whatever the math says, stored per browser.
+  // A dismissed pick also leaves the shortlist; Undo restores the dismissal.
+  const dismiss = useCallback(
+    (x: Analyzed) => {
+      if (dismissFailed) return;
+      const id = x.property.id;
+      if (dismissedRef.current.includes(id)) return;
+      setDismissed((d) => [...d, id]);
+      if (openId === id) setOpenId(null);
+      const pick = picksRef.current.find((p) => p.property_id === id);
+      const wasPicked = !!pick;
+      if (pick) {
+        setPicks((ps) => ps.filter((p) => p.property_id !== id));
+        enqueue(id, () => api.removeFromShortlist(id)).catch(() => {});
+      }
+      enqueue(`d:${id}`, () => api.dismiss(id)).catch(() => {
+        setDismissed((d) => d.filter((v) => v !== id));
+        say('Could not dismiss it. Try again.');
+      });
+      say(`${x.property.address} dismissed${wasPicked ? ' and taken off your shortlist' : ''}.`, {
+        label: 'Undo',
+        run: () => {
+          restore(id);
+          // Undo means undo all of it: the pick comes back with its strategy and note.
+          if (pick) {
+            setPicks((ps) => (ps.some((p) => p.property_id === id) ? ps : [...ps, pick]));
+            enqueue(id, () => api.addToShortlist(id, pick.strategy, pick.note)).catch(() => {
+              setPicks((ps) => ps.filter((p) => p.property_id !== id));
+              say('Could not put it back on your shortlist. Star it again.');
+            });
+          }
+        },
+      });
+    },
+    [dismissFailed, openId, enqueue, say, restore],
+  );
+
   const closeList = useCallback(() => setShowList(false), []);
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4000);
+    const t = setTimeout(() => setToast(null), toast.action ? 7000 : 4000);
     return () => clearTimeout(t);
   }, [toast]);
 
   const picked = useMemo(() => new Set(picks.map((p) => p.property_id)), [picks]);
 
-  const ranked = useMemo(() => rank(analyzeAll(properties, assumptions), strategy), [properties, assumptions, strategy]);
+  const ranked = useMemo(
+    () => rank(analyzeAll(properties, assumptions), strategy, dismissed),
+    [properties, assumptions, strategy, dismissed],
+  );
 
   // A card the user opened stays visible: if a strategy switch or an edit moves
   // it into the failing section, that section opens.
@@ -178,7 +243,10 @@ export default function App() {
     setScrollTo(null);
   }, [scrollTo, failingOpen]);
 
-  const analyzedById = useMemo(() => new Map([...ranked.passing, ...ranked.failing].map((x) => [x.property.id, x])), [ranked]);
+  const analyzedById = useMemo(
+    () => new Map([...ranked.passing, ...ranked.failing, ...ranked.dismissed].map((x) => [x.property.id, x])),
+    [ranked],
+  );
   const cardProps = (x: Analyzed) => ({
     x, strategy, a: assumptions,
     open: openId === x.property.id,
@@ -186,6 +254,8 @@ export default function App() {
     picked: picked.has(x.property.id),
     onPick: () => togglePick(x),
     pickDisabled: picksFailed,
+    onDismiss: () => dismiss(x),
+    dismissDisabled: dismissFailed,
   });
 
   return (
@@ -197,6 +267,7 @@ export default function App() {
             <p className="tally">
               <strong>{properties.length}</strong> in · <strong>{ranked.passing.length}</strong> pass as a{' '}
               {strategy === 'flip' ? 'flip' : 'rental'}
+              {ranked.dismissed.length > 0 && <> · {ranked.dismissed.length} dismissed</>}
             </p>
           )}
         </div>
@@ -219,6 +290,7 @@ export default function App() {
       )}
 
       {picksFailed && <p className="notice banner">Your shortlist could not be loaded, so starring is paused. Reload to try again.</p>}
+      {dismissFailed && <p className="notice banner">Your dismissed listings could not be loaded, so dismissing is paused. Reload to try again.</p>}
       {load.state === 'loading' && <p className="status">Loading listings…</p>}
       {load.state === 'error' && (
         <p className="status error">
@@ -248,10 +320,44 @@ export default function App() {
               </ol>
             </details>
           )}
+
+          {ranked.dismissed.length > 0 && (
+            <details className="failing dismissed" open={dismissedOpen} onToggle={(e) => setDismissedOpen((e.target as HTMLDetailsElement).open)}>
+              <summary>
+                {ranked.dismissed.length} dismissed by you
+                <span className="hint">kept out of the ranking; restore any time</span>
+              </summary>
+              <ol className="cards">
+                {ranked.dismissed.map((x) => (
+                  <li key={x.property.id} className="card gone">
+                    <div className="gone-row">
+                      <div>
+                        <strong>{x.property.address}</strong>
+                        <span className="sub"> {x.property.city} · {usd(x.property.list_price)}</span>
+                        <p className="sub gone-verdict">{verdict(x, strategy, assumptions)}</p>
+                      </div>
+                      <button className="link" onClick={() => restore(x.property.id)} aria-label={`Restore ${x.property.address}`}>
+                        Restore
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
         </main>
       )}
 
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && (
+        <div className="toast" role="status">
+          {toast.text}
+          {toast.action && (
+            <button className="toast-action" onClick={() => { toast.action!.run(); setToast(null); }}>
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
       {showList && (
         <Shortlist
           items={picks}
@@ -267,9 +373,10 @@ export default function App() {
   );
 }
 
-function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabled }: {
+function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabled, onDismiss, dismissDisabled }: {
   x: Analyzed; rank?: number; strategy: Strategy; a: Assumptions;
   open: boolean; onToggle: () => void; picked: boolean; onPick: () => void; pickDisabled: boolean;
+  onDismiss: () => void; dismissDisabled: boolean;
 }) {
   const p = x.property;
   const ok = passes(x, strategy);
@@ -316,9 +423,14 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabl
         <span className="sub"> · {p.days_listed}d listed</span>
       </p>
 
-      <button className="link more" aria-expanded={open} onClick={onToggle} aria-label={`${open ? 'Hide' : 'Show'} the math for ${p.address}`}>
-        {open ? 'Hide the math' : 'Show the math'}
-      </button>
+      <div className="card-actions">
+        <button className="link more" aria-expanded={open} onClick={onToggle} aria-label={`${open ? 'Hide' : 'Show'} the math for ${p.address}`}>
+          {open ? 'Hide the math' : 'Show the math'}
+        </button>
+        <button className="link quiet" onClick={onDismiss} disabled={dismissDisabled} aria-label={`Not for me: dismiss ${p.address}`}>
+          Not for me
+        </button>
+      </div>
       {open && <Breakdown x={x} strategy={strategy} a={a} />}
     </li>
   );
@@ -353,3 +465,5 @@ function takeUnsaved(): Assumptions | null {
     return null;
   }
 }
+
+type Toast = { text: string; action?: { label: string; run: () => void }; at: number };
