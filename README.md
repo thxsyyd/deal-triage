@@ -1,3 +1,100 @@
 # Deal Triage
 
-Work in progress for the New Western intern build challenge, Track 1. Full README lands before submission.
+Out of 40 listings a week, the three worth a site visit, picked in ten minutes, with the math shown.
+
+- **Live:** https://deal-triage-gamma.vercel.app (no login; each browser keeps its own shortlist)
+- **Track:** 1, Investor Marketplace
+- **Video walkthrough:** *(link added at submission)*
+
+## The problem
+
+Maya invests in both fix-and-flips and rentals. She gets about 40 off-market
+listings a week and has ten minutes to choose three to visit. That is fifteen
+seconds a listing, and most of them were never deals: in the seed data only
+8 of 30 clear the 70% rule. A flipper and a landlord also want different
+houses; their top threes share one property. And ARV, repairs and rent are
+estimates, so a single score with no reasoning is not something she can trust.
+
+## What I built
+
+1. **Open the site.** It starts on Flip with the week already triaged:
+   "30 in · 8 pass as a flip". Passing listings are ranked; the 22 that fail
+   sit collapsed at the bottom, closest miss first.
+2. **Switch to Rental.** A different 13 pass, ranked by cash-on-cash.
+3. **Read a card.** One sentence says why: *Asking $36,000 under the 70%
+   ceiling*, or *DSCR 1.02, under the 1.25 lender floor*. Pending listings are
+   tagged and ranked after available ones.
+4. **Show the math.** Every figure on one line with its formula and the
+   assumption it used, so any number can be checked by hand.
+5. **Change an assumption.** Typing 6% selling cost or a 7.5% rate re-ranks
+   everything at once and saves. Out-of-range input says why and changes nothing.
+6. **Star three.** The shortlist keeps a note per house and survives refresh
+   and redeploy. A fourth pick is allowed, with a nudge.
+
+## Key decisions
+
+Full reasoning, alternatives and what I cut are in [DECISION_LOG.md](DECISION_LOG.md). The three that shaped the product:
+
+1. **Filter first, rank second.** Came from checking the data before writing UI: 73% of the week fails basic math.
+2. **Two strategies, two sets of metrics.** Flip on margin under the 70% ceiling and profit; rental on cash-on-cash and DSCR.
+3. **Every number explains itself, every assumption is editable.** Estimates are labelled as estimates.
+
+Requirements and acceptance criteria: [SPEC.md](SPEC.md). Build plan: [PLAN.md](PLAN.md).
+
+## Architecture
+
+| Part | Choice | Why |
+|---|---|---|
+| Front end | React 19, TypeScript, Vite, plain CSS | What I ship fastest in; no component library to fight on a 24-hour clock |
+| API | Vercel serverless functions in `api/` (Node, TypeScript) | Same repo, same deploy, no separate server |
+| Database | Neon Postgres via the Vercel integration | The job's stack names PostgreSQL; free tier, same region as the functions (iad1) |
+| Math | `src/lib/finance.ts`, `src/lib/rank.ts`, pure functions | Runs in the browser so an edit re-ranks instantly; the API reuses the same validation |
+| Identity | Random UUID per browser in localStorage | The challenge forbids a login wall; the data itself lives in Postgres |
+
+Cost: $0 a month on Vercel Hobby and Neon Free.
+
+## Running locally
+
+```bash
+git clone https://github.com/thxsyyd/deal-triage.git
+cd deal-triage
+npm ci
+cp .env.example .env          # then set DATABASE_URL to a Postgres connection string
+npm run db:setup              # creates tables, loads the 30 seed listings; safe to re-run
+npm run dev                   # http://localhost:5173
+```
+
+`npm run dev` serves the front end and proxies `/api` to the deployed site,
+since Vite cannot run serverless functions. To point it elsewhere, set
+`API_ORIGIN`. To run the functions locally against your own database, use
+`npx vercel dev`.
+
+Environment variables (names only): `DATABASE_URL`.
+
+## Tests
+
+```bash
+npm test
+```
+
+84 tests, run on every push by GitHub Actions. They cover the finance math
+(amortization pinned to published mortgage tables, every flip and rental
+figure on a hand-checked property), ranking and verdict text on the seed data
+(expected ids from an independent script, not from this code), rounding edges
+where the text could contradict pass/fail, assumption validation, and the
+client id.
+
+## AI usage
+
+Built with Claude Code as a pair, with a second agent as an independent
+reviewer after every two slices. What the AI got wrong and how it was caught:
+[AI_LOG.md](AI_LOG.md). Full transcript: *(link added at submission)*.
+
+## Known limitations
+
+- The shortlist belongs to one browser. Clearing storage or switching devices starts fresh.
+- No links to a single listing; cards open in place.
+- Two listings cannot be compared side by side.
+- ARV, repair and rent figures are taken as given. There is no comps model behind them.
+- Flip returns assume an all-cash purchase; hard-money financing is not modelled.
+- The seed data has some odd rows (a 4-bed, 3-bath duplex of 872 sq ft). They are shown as received, not corrected.
