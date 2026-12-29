@@ -3,8 +3,8 @@ import { db, guarded } from './_db.js';
 const NUMERIC = ['baths', 'list_price', 'arv_estimate', 'repair_estimate', 'rent_estimate_monthly'];
 
 export default guarded(async (req, res) => {
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).json({ error: 'GET only' });
   }
   const rows = await db()`select * from properties order by id`;

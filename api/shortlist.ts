@@ -1,6 +1,10 @@
 import { db, clientIdFrom, guarded } from './_db.js';
 
 const hasNul = (s: string) => s.includes('\u0000'); // Postgres text rejects it
+// Seed ids look like P001. A cap keeps absurd input from reaching the primary-key index.
+const validId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 20 && !hasNul(v);
+// Count characters the way Postgres char_length does, not UTF-16 units, so emoji are not over-counted.
+const chars = (s: string) => [...s].length;
 
 export default guarded(async (req, res) => {
   if (!['GET', 'POST', 'DELETE'].includes(req.method ?? '')) {
@@ -10,6 +14,7 @@ export default guarded(async (req, res) => {
   const clientId = clientIdFrom(req.headers['x-client-id']);
   if (!clientId) return res.status(400).json({ error: 'missing or invalid x-client-id' });
   const sql = db();
+  res.setHeader('Cache-Control', 'private, no-store'); // per-user data
 
   if (req.method === 'GET') {
     const rows = await sql`
@@ -26,12 +31,14 @@ export default guarded(async (req, res) => {
       return res.status(400).json({ error: 'body must be valid JSON' });
     }
     const { propertyId, strategy, note = '' } = (body ?? {}) as Record<string, unknown>;
-    if (typeof propertyId !== 'string' || !propertyId || hasNul(propertyId))
-      return res.status(400).json({ error: 'propertyId required' });
+    if (!validId(propertyId))
+      return res.status(400).json({ error: 'propertyId must be a listing id of at most 20 characters' });
     if (strategy !== 'flip' && strategy !== 'rental')
       return res.status(400).json({ error: 'strategy must be flip or rental' });
-    if (typeof note !== 'string' || note.length > 500 || hasNul(note))
-      return res.status(400).json({ error: 'note must be text of at most 500 characters' });
+    if (typeof note !== 'string' || hasNul(note))
+      return res.status(400).json({ error: 'note must be a string' });
+    if (chars(note) > 500)
+      return res.status(400).json({ error: 'note must be at most 500 characters' });
     try {
       await sql`
         insert into shortlist (client_id, property_id, strategy, note)
@@ -48,8 +55,8 @@ export default guarded(async (req, res) => {
 
   if (req.method === 'DELETE') {
     const propertyId = req.query.propertyId;
-    if (typeof propertyId !== 'string' || !propertyId || hasNul(propertyId))
-      return res.status(400).json({ error: 'propertyId required' });
+    if (!validId(propertyId))
+      return res.status(400).json({ error: 'propertyId must be a listing id of at most 20 characters' });
     await sql`delete from shortlist where client_id = ${clientId} and property_id = ${propertyId}`;
     return res.status(204).end();
   }

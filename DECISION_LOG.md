@@ -28,7 +28,11 @@ Conventions I chose where investors disagree, kept after review:
 
 ## What I cut
 
-*(to write)*
+- **Client-side routing and the SPA rewrite that goes with it.** One page with
+  cards that open in place needs no routes; a reviewer flagged that deep links
+  would 404 without a rewrite, which is true and moot without routes.
+
+*(more to write)*
 
 ## What broke
 

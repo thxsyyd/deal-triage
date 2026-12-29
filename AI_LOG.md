@@ -99,6 +99,20 @@ now added. It also caught a regression my own fix introduced: guarding
 `years <= 0` let a term of 0.01 years round to zero months and divide by zero.
 The guard now checks the month count.
 
+### Live API review, after first deploy
+
+A third pass by a reviewer agent against the deployed URL only, black-box,
+about 130 requests with its own throwaway client ids, cleaned up afterwards.
+Everything core held: upsert, per-browser isolation, 10 concurrent writes,
+injection strings, no internal details in any error. It found edge cases I
+then fixed: a 10,000-character property id reached the primary-key index and
+returned 500 (now capped at 20 characters, 400); note length was counted in
+UTF-16 units while Postgres counts characters, so 300 emoji were rejected as
+over 500 (now counted by code point); per-user shortlist responses carried
+Vercel's default `public` cache header (now `private, no-store`).
+It also suggested an SPA rewrite for deep links; I left it out because the
+plan has no client-side routes, and noted why in the decision log.
+
 *(more as they come up)*
 
 ## How I verified the work
