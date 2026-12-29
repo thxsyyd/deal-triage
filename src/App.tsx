@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Assumptions, Property, Strategy } from './lib/types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Assumptions, AssumptionKey, Property, Strategy } from './lib/types';
 import { DEFAULT_ASSUMPTIONS } from './lib/types';
 import { analyzeAll, rank, verdict, passes, failingHeading } from './lib/rank';
 import type { Analyzed } from './lib/rank';
 import { api } from './lib/api';
 import { usd, pct, share } from './format';
+import { AssumptionsPanel } from './components/AssumptionsPanel';
+import type { SaveState } from './components/AssumptionsPanel';
+import { Breakdown } from './components/Breakdown';
 import './styles.css';
 
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready' };
@@ -14,6 +17,9 @@ export default function App() {
   const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_ASSUMPTIONS);
   const [strategy, setStrategy] = useState<Strategy>('flip');
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const [save, setSave] = useState<SaveState>('idle');
+  const [reset, setReset] = useState<AssumptionKey[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -21,13 +27,35 @@ export default function App() {
       .then(([props, saved]) => {
         if (!live) return;
         setProperties(props);
-        if (saved) setAssumptions(saved.assumptions);
+        if (saved) {
+          setAssumptions(saved.assumptions);
+          setReset(saved.reset ?? []);
+        }
         setLoad({ state: 'ready' });
       })
       .catch((e: Error) => live && setLoad({ state: 'error', message: e.message }));
     return () => {
       live = false;
     };
+  }, []);
+
+  // Save 600 ms after the last valid edit. Each save gets a number; a response
+  // that arrives after a newer save started is ignored, so the status shown
+  // always belongs to the latest values.
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const seq = useRef(0);
+  const changeAssumptions = useCallback((next: Assumptions) => {
+    setAssumptions(next);
+    setReset([]);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const mine = ++seq.current;
+      setSave('saving');
+      api.putAssumptions(next).then(
+        () => mine === seq.current && setSave('saved'),
+        () => mine === seq.current && setSave('error'),
+      );
+    }, 600);
   }, []);
 
   const ranked = useMemo(() => rank(analyzeAll(properties, assumptions), strategy), [properties, assumptions, strategy]);
@@ -53,7 +81,7 @@ export default function App() {
         </div>
       </header>
 
-      <AssumptionStrip a={assumptions} strategy={strategy} />
+      <AssumptionsPanel a={assumptions} strategy={strategy} onChange={changeAssumptions} save={save} reset={reset} />
 
       {load.state === 'loading' && <p className="status">Loading listings…</p>}
       {load.state === 'error' && (
@@ -66,7 +94,7 @@ export default function App() {
         <main>
           <ol className="cards">
             {ranked.passing.map((x, i) => (
-              <Card key={x.property.id} x={x} rank={i + 1} strategy={strategy} a={assumptions} />
+              <Card key={x.property.id} x={x} rank={i + 1} strategy={strategy} a={assumptions} open={openId === x.property.id} onToggle={() => setOpenId(openId === x.property.id ? null : x.property.id)} />
             ))}
           </ol>
           {ranked.passing.length === 0 && <p className="status">Nothing passes with these assumptions.</p>}
@@ -79,7 +107,7 @@ export default function App() {
               </summary>
               <ol className="cards">
                 {ranked.failing.map((x) => (
-                  <Card key={x.property.id} x={x} strategy={strategy} a={assumptions} />
+                  <Card key={x.property.id} x={x} strategy={strategy} a={assumptions} open={openId === x.property.id} onToggle={() => setOpenId(openId === x.property.id ? null : x.property.id)} />
                 ))}
               </ol>
             </details>
@@ -90,20 +118,7 @@ export default function App() {
   );
 }
 
-function AssumptionStrip({ a, strategy }: { a: Assumptions; strategy: Strategy }) {
-  const items =
-    strategy === 'flip'
-      ? [`${share(a.arvRule)} rule`, `${share(a.purchaseClosingPct)} buy closing`, `${share(a.sellingCostPct)} selling`, `${a.holdingMonths} mo hold`, `${share(a.holdingCostMonthlyPct)}/mo holding`]
-      : [`${share(a.downPaymentPct)} down`, `${(a.mortgageRate * 100).toFixed(2)}% / ${a.loanYears}y`, `${share(a.vacancyPct)} vacancy`, `${share(a.opexPct)} opex`, `DSCR ≥ ${a.minDscr}`];
-  return (
-    <section className="strip" aria-label="Assumptions">
-      <span className="strip-label">Assumptions</span>
-      <span className="strip-items">{items.join(' · ')}</span>
-    </section>
-  );
-}
-
-function Card({ x, rank, strategy, a }: { x: Analyzed; rank?: number; strategy: Strategy; a: Assumptions }) {
+function Card({ x, rank, strategy, a, open, onToggle }: { x: Analyzed; rank?: number; strategy: Strategy; a: Assumptions; open: boolean; onToggle: () => void }) {
   const p = x.property;
   const ok = passes(x, strategy);
   const pending = p.status === 'Pending';
@@ -144,6 +159,11 @@ function Card({ x, rank, strategy, a }: { x: Analyzed; rank?: number; strategy: 
         {pending && <span className="tag warn">Pending: likely under contract</span>}
         <span className="sub"> · {p.days_listed}d listed</span>
       </p>
+
+      <button className="link more" aria-expanded={open} onClick={onToggle}>
+        {open ? 'Hide the math' : 'Show the math'}
+      </button>
+      {open && <Breakdown x={x} strategy={strategy} a={a} />}
     </li>
   );
 }

@@ -1,4 +1,4 @@
-import type { Assumptions, Property, Strategy } from './types';
+import type { Assumptions, AssumptionKey, Property, Strategy } from './types';
 import { getClientId } from './clientId';
 
 export interface ShortlistItem {
@@ -6,6 +6,14 @@ export interface ShortlistItem {
   strategy: Strategy;
   note: string;
   created_at: string;
+}
+
+export interface SavedAssumptions {
+  assumptions: Assumptions;
+  /** A row exists for this browser. */
+  saved: boolean;
+  /** Stored fields that were out of range and fell back to default. */
+  reset: AssumptionKey[];
 }
 
 export class ApiError extends Error {
@@ -27,9 +35,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   properties: () => call<Property[]>('/api/properties'),
-  getAssumptions: () => call<{ assumptions: Assumptions; saved: boolean }>('/api/assumptions'),
-  putAssumptions: (a: Assumptions) =>
-    call<{ assumptions: Assumptions; saved: boolean }>('/api/assumptions', { method: 'PUT', body: JSON.stringify(a) }),
+  getAssumptions: () => call<SavedAssumptions>('/api/assumptions'),
+  /** Full replace: always send every field. */
+  putAssumptions: (a: Assumptions) => call<SavedAssumptions>('/api/assumptions', { method: 'PUT', body: JSON.stringify(a) }),
   shortlist: () => call<ShortlistItem[]>('/api/shortlist'),
   addToShortlist: (propertyId: string, strategy: Strategy, note = '') =>
     call<{ ok: true }>('/api/shortlist', { method: 'POST', body: JSON.stringify({ propertyId, strategy, note }) }),
