@@ -19,19 +19,45 @@ export function Shortlist({
   a: Assumptions;
   onClose: () => void;
   onRemove: (id: string) => void;
-  onNote: (id: string, note: string) => Promise<void>;
+  onNote: (id: string, note: string, keepalive?: boolean) => Promise<void>;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  // Latest onClose without re-running the mount effect: re-running it used to
+  // refocus Close on every parent render, stealing focus from a note mid-typing.
+  const close = useRef(onClose);
+  close.current = onClose;
+
   useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [onClose]);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !sheetRef.current) return;
+      // Keep Tab inside the dialog, as aria-modal promises.
+      const f = [...sheetRef.current.querySelectorAll<HTMLElement>('button, textarea, input, a[href]')].filter((el) => !el.hasAttribute('disabled'));
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      opener?.focus?.();
+    };
+  }, []);
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <aside className="sheet" role="dialog" aria-modal="true" aria-labelledby="sl-title" onClick={(e) => e.stopPropagation()}>
+      <aside ref={sheetRef} className="sheet" role="dialog" aria-modal="true" aria-labelledby="sl-title" onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <h2 id="sl-title">Shortlist · {items.length}</h2>
           <button ref={closeRef} className="link" onClick={onClose}>Close</button>
@@ -51,6 +77,7 @@ export function Shortlist({
                   <div>
                     <strong>{x.property.address}</strong>
                     <span className="sub"> {x.property.city} · {usd(x.property.list_price)} · picked as a {it.strategy}</span>
+                    {x.property.status === 'Pending' && <span className="tag warn">Pending: likely under contract</span>}
                   </div>
                   <button className="link danger" onClick={() => onRemove(it.property_id)} aria-label={`Remove ${x.property.address}`}>Remove</button>
                 </div>
@@ -68,23 +95,39 @@ export function Shortlist({
   );
 }
 
-function NoteBox({ id, initial, onSave }: { id: string; initial: string; onSave: (id: string, note: string) => Promise<void> }) {
+function NoteBox({ id, initial, onSave }: { id: string; initial: string; onSave: (id: string, note: string, keepalive?: boolean) => Promise<void> }) {
   const [text, setText] = useState(initial);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const saved = useRef(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const count = [...text].length;
 
-  function commit(value: string) {
+  const latest = useRef(text);
+  latest.current = text;
+  const mounted = useRef(true);
+
+  function commit(value: string, keepalive = false) {
     clearTimeout(timer.current);
     if (value === saved.current || [...value].length > 500) return;
-    setState('saving');
-    onSave(id, value).then(
-      () => { saved.current = value; setState('saved'); },
-      () => setState('error'),
+    if (mounted.current) setState('saving');
+    onSave(id, value, keepalive).then(
+      () => { saved.current = value; if (mounted.current) setState('saved'); },
+      () => { if (mounted.current) setState('error'); },
     );
   }
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // Closing the drawer (Esc included) or leaving the page must not drop a note
+  // typed in the last 800 ms: commit whatever is unsaved.
+  useEffect(() => {
+    mounted.current = true; // StrictMode mounts twice in development
+    const onHide = () => commit(latest.current, true);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      mounted.current = false;
+      commit(latest.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="note">

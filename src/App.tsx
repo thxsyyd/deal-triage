@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Assumptions, AssumptionKey, Property, Strategy } from './lib/types';
-import { DEFAULT_ASSUMPTIONS } from './lib/types';
+import { DEFAULT_ASSUMPTIONS, normalizeAssumptions } from './lib/types';
 import { analyzeAll, rank, verdict, passes, failingHeading } from './lib/rank';
 import { dscr2 } from './lib/finance';
 import type { Analyzed } from './lib/rank';
@@ -29,7 +29,29 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [locked, setLocked] = useState<string | null>(null);
   const [failingOpen, setFailingOpen] = useState(false);
+  const [picksFailed, setPicksFailed] = useState(false);
 
+  // Ordered, debounced saves (see lib/saver.ts). A pending edit is flushed with
+  // keepalive when the page is hidden, so "change one, refresh" never loses it.
+  const saver = useMemo(
+    () => createSaver<Assumptions>((value, { keepalive }) => api.putAssumptions(value, { keepalive }), setSave),
+    [],
+  );
+  const latestAssumptions = useRef(assumptions);
+  latestAssumptions.current = assumptions;
+  useEffect(() => {
+    const flush = () => {
+      saver.flush(true);
+      if (saver.busy) stashUnsaved(latestAssumptions.current);
+    };
+    const onHide = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [saver]);
   useEffect(() => {
     let live = true;
     Promise.all([api.properties(), api.getAssumptions().catch(() => null), api.shortlist().catch(() => null)])
@@ -37,8 +59,14 @@ export default function App() {
         if (!live) return;
         setProperties(props);
         if (list) setPicks(list);
-        else setToast('Could not load your shortlist. Reload to try again.');
-        if (saved) {
+        else setPicksFailed(true); // starring now would show a count that does not match the server
+        const unsaved = takeUnsaved();
+        if (saved && unsaved) {
+          // The page was left mid-save; the keepalive request may land after this
+          // read. Trust the last edit and save it again.
+          setAssumptions(unsaved);
+          saver.schedule(unsaved);
+        } else if (saved) {
           setAssumptions(saved.assumptions);
           setReset(saved.reset ?? []);
         } else {
@@ -51,24 +79,8 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, []);
-
-  // Ordered, debounced saves (see lib/saver.ts). A pending edit is flushed with
-  // keepalive when the page is hidden, so "change one, refresh" never loses it.
-  const saver = useMemo(
-    () => createSaver<Assumptions>((value, { keepalive }) => api.putAssumptions(value, { keepalive }), setSave),
-    [],
-  );
-  useEffect(() => {
-    const flush = () => saver.flush(true);
-    const onHide = () => document.visibilityState === 'hidden' && flush();
-    window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', onHide);
-    return () => {
-      window.removeEventListener('pagehide', flush);
-      document.removeEventListener('visibilitychange', onHide);
-    };
   }, [saver]);
+
   const changeAssumptions = useCallback(
     (next: Assumptions) => {
       setAssumptions(next);
@@ -78,40 +90,58 @@ export default function App() {
     [saver],
   );
 
+  // Operations on one listing run in order, so a note save still in flight can
+  // never land after a removal and bring the pick back.
+  const queues = useRef(new Map<string, Promise<unknown>>());
+  const enqueue = useCallback(<T,>(id: string, fn: () => Promise<T>): Promise<T> => {
+    const run = (queues.current.get(id) ?? Promise.resolve()).catch(() => {}).then(fn);
+    queues.current.set(id, run);
+    return run;
+  }, []);
+  const picksRef = useRef(picks);
+  picksRef.current = picks;
+
   // Optimistic: the star flips at once and rolls back if the server refuses.
   const togglePick = useCallback(
     (x: Analyzed) => {
+      if (picksFailed) return;
       const id = x.property.id;
-      const had = picks.some((p) => p.property_id === id);
-      if (had) {
-        setPicks((ps) => ps.filter((p) => p.property_id !== id));
-        api.removeFromShortlist(id).catch(() => {
-          setPicks(picks);
+      const before = picksRef.current;
+      if (before.some((p) => p.property_id === id)) {
+        setPicks(before.filter((p) => p.property_id !== id));
+        enqueue(id, () => api.removeFromShortlist(id)).catch(() => {
+          setPicks((ps) => (ps.some((p) => p.property_id === id) ? ps : [...ps, before.find((p) => p.property_id === id)!]));
           setToast('Could not remove it. Try again.');
         });
         return;
       }
       const item: ShortlistItem = { property_id: id, strategy, note: '', created_at: new Date().toISOString() };
-      const next = [...picks, item];
+      const next = [...before, item];
       setPicks(next);
       if (next.length > VISIT_GOAL) setToast(`${next.length} picked. You planned to visit ${VISIT_GOAL}.`);
-      api.addToShortlist(id, strategy).catch(() => {
+      enqueue(id, () => api.addToShortlist(id, strategy)).catch(() => {
         setPicks((ps) => ps.filter((p) => p.property_id !== id));
         setToast('Could not save that pick. Try again.');
       });
     },
-    [picks, strategy],
+    [strategy, picksFailed, enqueue],
   );
 
+  // Reads the latest picks through a ref: the drawer may call this from an
+  // unmount cleanup holding an old closure, after the pick was removed.
   const saveNote = useCallback(
-    async (id: string, note: string) => {
-      const item = picks.find((p) => p.property_id === id);
+    async (id: string, note: string, keepalive = false) => {
+      const item = picksRef.current.find((p) => p.property_id === id);
       if (!item) return;
-      await api.addToShortlist(id, item.strategy, note);
+      await enqueue<unknown>(id, () => {
+        if (!picksRef.current.some((p) => p.property_id === id)) return Promise.resolve();
+        return api.addToShortlist(id, item.strategy, note, { keepalive });
+      });
       setPicks((ps) => ps.map((p) => (p.property_id === id ? { ...p, note } : p)));
     },
-    [picks],
+    [enqueue],
   );
+  const closeList = useCallback(() => setShowList(false), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -125,8 +155,15 @@ export default function App() {
 
   // A card the user opened stays visible: if a strategy switch or an edit moves
   // it into the failing section, that section opens.
+  const wasFailing = useRef(false);
   useEffect(() => {
-    if (openId && ranked.failing.some((x) => x.property.id === openId)) setFailingOpen(true);
+    const failing = !!openId && ranked.failing.some((x) => x.property.id === openId);
+    if (failing && !wasFailing.current) {
+      setFailingOpen(true);
+      // It just moved below the fold; take the reader to it.
+      requestAnimationFrame(() => document.getElementById(`card-${openId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    }
+    wasFailing.current = failing;
   }, [openId, ranked]);
 
   const analyzedById = useMemo(() => new Map([...ranked.passing, ...ranked.failing].map((x) => [x.property.id, x])), [ranked]);
@@ -136,6 +173,7 @@ export default function App() {
     onToggle: () => setOpenId(openId === x.property.id ? null : x.property.id),
     picked: picked.has(x.property.id),
     onPick: () => togglePick(x),
+    pickDisabled: picksFailed,
   });
 
   return (
@@ -169,6 +207,7 @@ export default function App() {
         <section className="strip" aria-hidden="true"><span className="strip-label">Assumptions</span></section>
       )}
 
+      {picksFailed && <p className="notice banner">Your shortlist could not be loaded, so starring is paused. Reload to try again.</p>}
       {load.state === 'loading' && <p className="status">Loading listings…</p>}
       {load.state === 'error' && (
         <p className="status error">
@@ -188,7 +227,7 @@ export default function App() {
           {ranked.failing.length > 0 && (
             <details className="failing" open={failingOpen} onToggle={(e) => setFailingOpen((e.target as HTMLDetailsElement).open)}>
               <summary>
-                {failingHeading(ranked.failing.length, strategy, assumptions)}
+                {failingHeading(ranked.failing.length, strategy, assumptions, ranked.passing.length)}
                 <span className="hint">closest miss first</span>
               </summary>
               <ol className="cards">
@@ -207,7 +246,7 @@ export default function App() {
           items={picks}
           byId={analyzedById}
           a={assumptions}
-          onClose={() => setShowList(false)}
+          onClose={closeList}
           onRemove={(id) => { const x = analyzedById.get(id); if (x) togglePick(x); }}
           onNote={saveNote}
         />
@@ -216,15 +255,15 @@ export default function App() {
   );
 }
 
-function Card({ x, rank, strategy, a, open, onToggle, picked, onPick }: {
+function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabled }: {
   x: Analyzed; rank?: number; strategy: Strategy; a: Assumptions;
-  open: boolean; onToggle: () => void; picked: boolean; onPick: () => void;
+  open: boolean; onToggle: () => void; picked: boolean; onPick: () => void; pickDisabled: boolean;
 }) {
   const p = x.property;
   const ok = passes(x, strategy);
   const pending = p.status === 'Pending';
   return (
-    <li className={`card ${ok ? 'pass' : 'fail'}`}>
+    <li id={`card-${p.id}`} className={`card ${ok ? 'pass' : 'fail'}`}>
       <div className="card-head">
         {rank !== undefined && <span className="rank">{rank}</span>}
         <div className="where">
@@ -237,7 +276,7 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick }: {
           {usd(p.list_price)}
           <span className="sub">asking</span>
         </div>
-        <button className={`star ${picked ? 'on' : ''}`} aria-pressed={picked} onClick={onPick}
+        <button className={`star ${picked ? 'on' : ''}`} aria-pressed={picked} onClick={onPick} disabled={pickDisabled}
           aria-label={picked ? `Remove ${p.address} from shortlist` : `Add ${p.address} to shortlist`}>
           {picked ? '★' : '☆'}
         </button>
@@ -283,4 +322,22 @@ function Num({ label, value, sub }: { label: string; value: string; sub?: string
       </dd>
     </div>
   );
+}
+
+const UNSAVED = 'deal-triage:unsaved-assumptions';
+/** Called on page hide while a save is still in flight. */
+function stashUnsaved(a: Assumptions) {
+  try { sessionStorage.setItem(UNSAVED, JSON.stringify(a)); } catch { /* storage blocked */ }
+}
+/** Read once on load; only a valid object is trusted. */
+function takeUnsaved(): Assumptions | null {
+  try {
+    const raw = sessionStorage.getItem(UNSAVED);
+    sessionStorage.removeItem(UNSAVED);
+    if (!raw) return null;
+    const n = normalizeAssumptions(JSON.parse(raw));
+    return n.ok ? n.value : null;
+  } catch {
+    return null;
+  }
 }

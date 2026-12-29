@@ -234,6 +234,11 @@ describe('field messages and display units', () => {
     expect(fieldErrors({ ...A, vacancyPct: 5 }).vacancyPct).toBe('Vacancy must be between 0% and 50%');
     expect(fieldErrors({ ...A, loanYears: 0 }).loanYears).toBe('Loan term must be between 1 years and 40 years');
   });
+  it('wants whole months and whole years', () => {
+    expect(fieldErrors({ ...A, holdingMonths: 2.5 }).holdingMonths).toBe('Months to rehab and sell must be a whole number');
+    expect(fieldErrors({ ...A, loanYears: 15.5 }).loanYears).toBe('Loan term must be a whole number');
+    expect(fieldErrors({ ...A, loanYears: 15 }).loanYears).toBeUndefined();
+  });
   it('caps the 70% rule at 85%', () => {
     expect(fieldErrors({ ...A, arvRule: 0.9 }).arvRule).toMatch(/between 40% and 85%/);
     expect(fieldErrors({ ...A, arvRule: 0.85 }).arvRule).toBeUndefined();

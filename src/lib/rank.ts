@@ -38,14 +38,17 @@ function passingOrder(s: Strategy) {
 }
 
 /**
- * Failing order: closest miss first. Flip: smallest overshoot of the ceiling.
+ * Failing order: closest miss first. Flip fails either by asking too much
+ * (margin below zero) or by losing money (profit below zero); the shortfall is
+ * whichever is worse, so a house losing $89k never sorts above one $3k over.
  * Rental: highest DSCR, the gate a lender actually applies, then cash flow.
  * An all-cash buy that still loses money has no DSCR and sorts last.
  */
+const flipShortfall = (x: Analyzed) => Math.min(x.flip.margin, cents(x.flip.profit));
 function missOrder(s: Strategy) {
   return (x: Analyzed, y: Analyzed) =>
     (s === 'flip'
-      ? y.flip.margin - x.flip.margin || cents(y.flip.profit) - cents(x.flip.profit)
+      ? flipShortfall(y) - flipShortfall(x) || y.flip.margin - x.flip.margin
       : (y.rental.dscr ?? -Infinity) - (x.rental.dscr ?? -Infinity) ||
         y.rental.annualCashFlow - x.rental.annualCashFlow) || byId(x, y);
 }
@@ -92,8 +95,9 @@ export function verdict(x: Analyzed, s: Strategy, a: Assumptions): string {
 }
 
 /** Heading for the collapsed section of listings that did not pass. */
-export function failingHeading(n: number, s: Strategy, a: Assumptions): string {
+export function failingHeading(n: number, s: Strategy, a: Assumptions, passing = 1): string {
+  const lead = passing > 0 ? `${n} more` : `All ${n}`;
   return s === 'flip'
-    ? `${n} more don't clear the ${sharePct(a.arvRule)} rule or lose money`
-    : `${n} more lose money or miss the ${a.minDscr} DSCR floor`;
+    ? `${lead} ask above the ${sharePct(a.arvRule)} ceiling or lose money after costs`
+    : `${lead} lose money or miss the ${a.minDscr} DSCR floor`;
 }

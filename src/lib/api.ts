@@ -40,8 +40,8 @@ export const api = {
   putAssumptions: (a: Assumptions, opts: { keepalive?: boolean } = {}) =>
     call<SavedAssumptions>('/api/assumptions', { method: 'PUT', body: JSON.stringify(a), keepalive: opts.keepalive }),
   shortlist: () => call<ShortlistItem[]>('/api/shortlist'),
-  addToShortlist: (propertyId: string, strategy: Strategy, note = '') =>
-    call<{ ok: true }>('/api/shortlist', { method: 'POST', body: JSON.stringify({ propertyId, strategy, note }) }),
+  addToShortlist: (propertyId: string, strategy: Strategy, note = '', opts: { keepalive?: boolean } = {}) =>
+    call<{ ok: true }>('/api/shortlist', { method: 'POST', body: JSON.stringify({ propertyId, strategy, note }), keepalive: opts.keepalive }),
   removeFromShortlist: (propertyId: string) =>
     call<void>(`/api/shortlist?propertyId=${encodeURIComponent(propertyId)}`, { method: 'DELETE' }),
 };

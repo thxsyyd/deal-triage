@@ -67,6 +67,7 @@ export interface FieldSpec {
   step: number;
   group: 'both' | 'flip' | 'rental';
   help?: string;
+  integer?: true;
 }
 
 /**
@@ -78,11 +79,11 @@ export const FIELDS: Record<AssumptionKey, FieldSpec> = {
   purchaseClosingPct:    { label: 'Buy-side closing',        unit: 'percent', min: 0,   max: 0.2,  step: 0.005, group: 'both',   help: 'of purchase price' },
   arvRule:               { label: 'Max offer as % of ARV',   unit: 'percent', min: 0.4, max: 0.85, step: 0.01,  group: 'flip',   help: 'the 70% rule' },
   sellingCostPct:        { label: 'Selling costs',           unit: 'percent', min: 0,   max: 0.2,  step: 0.005, group: 'flip',   help: 'of ARV' },
-  holdingMonths:         { label: 'Months to rehab and sell', unit: 'months', min: 0,   max: 36,   step: 1,     group: 'flip' },
+  holdingMonths:         { label: 'Months to rehab and sell', unit: 'months', min: 0,   max: 36,   step: 1,     group: 'flip',   integer: true },
   holdingCostMonthlyPct: { label: 'Holding cost per month',  unit: 'percent', min: 0,   max: 0.05, step: 0.001, group: 'flip',   help: 'of price + repairs' },
   downPaymentPct:        { label: 'Down payment',            unit: 'percent', min: 0,   max: 1,    step: 0.05,  group: 'rental' },
   mortgageRate:          { label: 'Mortgage rate',           unit: 'percent', min: 0,   max: 0.25, step: 0.00125, group: 'rental', help: 'annual' },
-  loanYears:             { label: 'Loan term',               unit: 'years',   min: 1,   max: 40,   step: 1,     group: 'rental' },
+  loanYears:             { label: 'Loan term',               unit: 'years',   min: 1,   max: 40,   step: 1,     group: 'rental', integer: true },
   vacancyPct:            { label: 'Vacancy',                 unit: 'percent', min: 0,   max: 0.5,  step: 0.01,  group: 'rental' },
   opexPct:               { label: 'Operating expenses',      unit: 'percent', min: 0,   max: 0.9,  step: 0.01,  group: 'rental', help: 'of gross rent' },
   minDscr:               { label: 'Lender DSCR floor',       unit: 'times',   min: 0,   max: 3,    step: 0.05,  group: 'rental' },
@@ -105,6 +106,7 @@ export function fieldErrors(a: Record<string, unknown>): Partial<Record<Assumpti
     const f = FIELDS[k];
     if (typeof v !== 'number' || !Number.isFinite(v)) out[k] = `${f.label} must be a number`;
     else if (v < f.min || v > f.max) out[k] = `${f.label} must be between ${shown(k, f.min)} and ${shown(k, f.max)}`;
+    else if (f.integer && !Number.isInteger(v)) out[k] = `${f.label} must be a whole number`;
   }
   return out;
 }

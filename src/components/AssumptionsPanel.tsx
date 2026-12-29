@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Assumptions, AssumptionKey, Strategy } from '../lib/types';
 import { ASSUMPTION_KEYS, DEFAULT_ASSUMPTIONS, FIELDS, fieldErrors, fromDisplay, toDisplay } from '../lib/types';
 import type { SaveState } from '../lib/saver';
@@ -30,6 +30,11 @@ export function AssumptionsPanel({
   const [draft, setDraft] = useState<Partial<Record<AssumptionKey, string>>>({});
   const [errors, setErrors] = useState<Partial<Record<AssumptionKey, string>>>({});
 
+  // The value a field held when the user started typing in it. An invalid
+  // keystroke puts this back, so typing "500" never leaves "50" applied on the
+  // way: out-of-range input really does change nothing.
+  const origin = useRef<Partial<Record<AssumptionKey, number>>>({});
+
   const discardInvalid = () => {
     setDraft({});
     setErrors({});
@@ -47,6 +52,10 @@ export function AssumptionsPanel({
     const err = fieldErrors(next as unknown as Record<string, unknown>)[k];
     setErrors((e) => ({ ...e, [k]: err }));
     if (!err) onChange(next);
+    else {
+      const base = origin.current[k] ?? a[k];
+      if (a[k] !== base) onChange({ ...a, [k]: base });
+    }
   }
 
   function blur(k: AssumptionKey) {
@@ -57,7 +66,7 @@ export function AssumptionsPanel({
   const summary =
     strategy === 'flip'
       ? [`${share(a.arvRule)} rule`, `${share(a.purchaseClosingPct)} buy closing`, `${share(a.sellingCostPct)} selling`, `${a.holdingMonths} mo hold`, `${share(a.holdingCostMonthlyPct)}/mo holding`]
-      : [`${share(a.downPaymentPct)} down`, `${share(a.mortgageRate)} / ${a.loanYears}y`, `${share(a.vacancyPct)} vacancy`, `${share(a.opexPct)} opex`, `DSCR ≥ ${a.minDscr}`];
+      : [`${share(a.downPaymentPct)} down`, `${share(a.purchaseClosingPct)} closing`, `${share(a.mortgageRate)} / ${a.loanYears}y`, `${share(a.vacancyPct)} vacancy`, `${share(a.opexPct)} opex`, `DSCR ≥ ${a.minDscr}`];
   const dirty = ASSUMPTION_KEYS.some((k) => a[k] !== DEFAULT_ASSUMPTIONS[k]) || Object.keys(draft).length > 0;
   const badCount = Object.values(errors).filter(Boolean).length;
 
@@ -108,6 +117,7 @@ export function AssumptionsPanel({
                     spellCheck={false}
                     value={draft[k] ?? String(toDisplay(k, a[k]))}
                     onChange={(e) => edit(k, e.target.value)}
+                    onFocus={() => { origin.current[k] = a[k]; }}
                     onBlur={() => blur(k)}
                     aria-invalid={!!errors[k]}
                     aria-describedby={errors[k] ? `${id}-err` : undefined}

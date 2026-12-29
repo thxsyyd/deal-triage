@@ -51,9 +51,18 @@ describe('rank on seed data', () => {
   });
 
   it('puts the closest miss first among failing flips', () => {
-    const margins = flip.failing.map((x) => x.flip.margin);
-    expect(margins).toEqual([...margins].sort((a, b) => b - a));
-    expect(margins.every((m) => m < 0)).toBe(true);
+    const shortfall = flip.failing.map((x) => Math.min(x.flip.margin, x.flip.profit));
+    expect(shortfall).toEqual([...shortfall].sort((a, b) => b - a));
+    expect(shortfall.every((m) => m < 0)).toBe(true);
+  });
+
+  it('ranks a money-losing flip by its loss, not by its margin', () => {
+    // Loosen the rule so some listings clear the ceiling yet lose money.
+    const loose = { ...A, arvRule: 0.85, sellingCostPct: 0.15 };
+    const r = rank(analyzeAll(seed as Property[], loose), 'flip');
+    const s = r.failing.map((x) => Math.min(x.flip.margin, x.flip.profit));
+    expect(s).toEqual([...s].sort((a, b) => b - a));
+    expect(r.failing.some((x) => x.flip.margin >= 0)).toBe(true); // the case exists
   });
 
   it('does not depend on input order', () => {
@@ -181,8 +190,11 @@ describe('verdict text', () => {
 
 describe('failingHeading', () => {
   it('uses the user\'s rule and floor', () => {
-    expect(failingHeading(22, 'flip', { ...A, arvRule: 0.75 })).toBe("22 more don't clear the 75% rule or lose money");
+    expect(failingHeading(22, 'flip', { ...A, arvRule: 0.75 })).toBe('22 more ask above the 75% ceiling or lose money after costs');
     expect(failingHeading(17, 'rental', { ...A, minDscr: 1.2 })).toBe('17 more lose money or miss the 1.2 DSCR floor');
+  });
+  it('says "all" rather than "more" when nothing passes', () => {
+    expect(failingHeading(30, 'rental', A, 0)).toBe('All 30 lose money or miss the 1.25 DSCR floor');
   });
 });
 
