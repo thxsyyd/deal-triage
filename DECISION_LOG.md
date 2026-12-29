@@ -8,7 +8,25 @@ Filled in as decisions are made, not afterwards.
 
 ## Five decisions I made
 
-*(to write)*
+### Test the interface in a real browser, not only the logic
+
+- **Decision:** every phase ends with a separate agent driving the app in a
+  real browser, on desktop and at phone width, typing with real key events.
+  Unit tests cover the math and rules; the browser pass covers what Maya
+  actually does.
+- **Options:** unit tests only, which are fast and already run in CI; manual
+  clicking by me; or a scripted browser pass by a reviewer that did not write
+  the code.
+- **Why:** this is a product for an investor, not a library. If the math is
+  right but she cannot type a rate, the product is broken for her. The proof
+  came early: an input that could not accept 7.05 passed all 84 unit tests
+  and my own check in a preview, because I set whole values at once. A
+  reviewer typing one key at a time found it in minutes. Browser tests are
+  slower and more brittle, so they run at the end of each phase rather than
+  on every push, and the last pass before the video is me on my own phone,
+  because a headless browser cannot tell that a button feels wrong.
+
+*(more to write)*
 
 ## Assumptions
 
