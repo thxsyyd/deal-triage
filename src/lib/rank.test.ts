@@ -168,6 +168,13 @@ describe('verdict text', () => {
     expect(verdict(x, 'flip', a)).toBe('Under the 70% ceiling, but loses $5,600 after costs');
   });
 
+  it('names both problems when a flip is over the ceiling and loses money', () => {
+    const a = { ...A, sellingCostPct: 0.2, holdingMonths: 12, holdingCostMonthlyPct: 0.02 };
+    const [x] = analyzeAll([{ ...base, arv_estimate: 120_000, repair_estimate: 0, list_price: 90_000 }], a);
+    // margin 84k - 90k = -6k; profit 120k - (90k + 2.7k + 21.6k) - 24k = -18.3k
+    expect(verdict(x, 'flip', a)).toBe('Asking $6,000 over the 70% ceiling, and loses $18,300 after costs');
+  });
+
   it('says "no cash flow" instead of "loses $0"', () => {
     // 0% loan of 75k over 25y = 3,000/yr; rent 500 at 50% opex, no vacancy -> NOI 3,000
     const a = { ...A, mortgageRate: 0, loanYears: 25, vacancyPct: 0, opexPct: 0.5 };

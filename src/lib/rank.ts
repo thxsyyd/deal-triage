@@ -77,7 +77,10 @@ export function verdict(x: Analyzed, s: Strategy, a: Assumptions): string {
   if (s === 'flip') {
     const f = x.flip;
     const rule = `${sharePct(a.arvRule)} ceiling`;
-    if (f.margin < 0) return `Asking ${usd(Math.min(f.margin, -1))} over the ${rule}`;
+    if (f.margin < 0) {
+      const over = `Asking ${usd(Math.min(f.margin, -1))} over the ${rule}`;
+      return cents(f.profit) <= 0 ? `${over}, and loses ${usd(f.profit)} after costs` : over;
+    }
     if (!f.passes) return `Under the ${rule}, but loses ${usd(f.profit)} after costs`;
     return Math.round(f.margin) === 0 ? `Asking right at the ${rule}` : `Asking ${usd(f.margin)} under the ${rule}`;
   }

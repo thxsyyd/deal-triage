@@ -155,16 +155,28 @@ export default function App() {
 
   // A card the user opened stays visible: if a strategy switch or an edit moves
   // it into the failing section, that section opens.
+  // A strategy switch that moves the open card into the failing section opens
+  // that section and scrolls to the card. An edit to an assumption only opens
+  // the section: scrolling then would carry the input the user is typing in
+  // off screen.
   const wasFailing = useRef(false);
+  const lastStrategy = useRef(strategy);
+  const [scrollTo, setScrollTo] = useState<string | null>(null);
   useEffect(() => {
     const failing = !!openId && ranked.failing.some((x) => x.property.id === openId);
     if (failing && !wasFailing.current) {
       setFailingOpen(true);
-      // It just moved below the fold; take the reader to it.
-      requestAnimationFrame(() => document.getElementById(`card-${openId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+      if (lastStrategy.current !== strategy) setScrollTo(openId);
     }
     wasFailing.current = failing;
-  }, [openId, ranked]);
+    lastStrategy.current = strategy;
+  }, [openId, ranked, strategy]);
+  // Runs after the render in which <details> is open, so the card exists to scroll to.
+  useEffect(() => {
+    if (!scrollTo || !failingOpen) return;
+    document.getElementById(`card-${scrollTo}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setScrollTo(null);
+  }, [scrollTo, failingOpen]);
 
   const analyzedById = useMemo(() => new Map([...ranked.passing, ...ranked.failing].map((x) => [x.property.id, x])), [ranked]);
   const cardProps = (x: Analyzed) => ({
@@ -189,8 +201,7 @@ export default function App() {
           )}
         </div>
         <button className={`pill ${picks.length > VISIT_GOAL ? 'over' : ''}`} onClick={() => setShowList(true)} aria-haspopup="dialog">
-          ★ Shortlist <strong>{picks.length}</strong>
-          <span className="sub">/{VISIT_GOAL}</span>
+          ★ Shortlist {picksFailed ? <span className="sub">unavailable</span> : <><strong>{picks.length}</strong><span className="sub">/{VISIT_GOAL}</span></>}
         </button>
         <div className="switch" role="group" aria-label="Strategy">
           {(['flip', 'rental'] as Strategy[]).map((s) => (
@@ -249,6 +260,7 @@ export default function App() {
           onClose={closeList}
           onRemove={(id) => { const x = analyzedById.get(id); if (x) togglePick(x); }}
           onNote={saveNote}
+          failed={picksFailed}
         />
       )}
     </div>

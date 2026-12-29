@@ -177,6 +177,35 @@ save path did not:
   claimed to be a radio group without the keyboard behaviour, and thirty
   "Show the math" buttons had the same accessible name.
 
+### Full UI pass, two rounds
+
+Daisy asked for an agent to click through every feature, not just review
+code. It ran the latest commit against a local mock API (no production
+writes), typed with real key events, and covered desktop and phone width,
+keyboard only, and injected server failures. Round one found three things a
+reviewer would hit:
+
+- **AC5, run exactly as written, failed.** Typing 500 passed through 50,
+  which is valid, so 50% applied and saved before the error appeared.
+  An invalid keystroke now restores the value from before the field was
+  touched.
+- **Writing a note in the shortlist lost focus.** The drawer's mount effect
+  depended on an inline `onClose`, so every parent render re-ran it and moved
+  focus to Close; the next space closed the drawer.
+- **Esc dropped an unsaved note.** Notes now commit on close and on page hide.
+
+Plus nine smaller ones (no focus trap, a removal that a late note save could
+undo, tap targets under 44 px, ambiguous copy). Round two confirmed the fixes
+and caught one that was not fixed: scrolling to a card that moved into the
+collapsed section ran before `<details>` had opened, so it scrolled to
+nothing. It now scrolls after the render that opens the section, and only on
+a strategy switch, because scrolling during an assumption edit carried the
+input off screen. Verified both in the browser myself.
+
+Known and left: while typing 500, the numbers show 50% for one keystroke
+before reverting. That is live preview working as designed; nothing out of
+range is ever kept.
+
 *(more as they come up)*
 
 ## How I verified the work

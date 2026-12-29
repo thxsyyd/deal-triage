@@ -12,7 +12,7 @@ export const VISIT_GOAL = 3;
  * drawer says so, because the goal is three visits, not a longer list.
  */
 export function Shortlist({
-  items, byId, a, onClose, onRemove, onNote,
+  items, byId, a, onClose, onRemove, onNote, failed = false,
 }: {
   items: ShortlistItem[];
   byId: Map<string, Analyzed>;
@@ -20,6 +20,8 @@ export function Shortlist({
   onClose: () => void;
   onRemove: (id: string) => void;
   onNote: (id: string, note: string, keepalive?: boolean) => Promise<void>;
+  /** The list failed to load: say so instead of showing an empty list. */
+  failed?: boolean;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -65,7 +67,11 @@ export function Shortlist({
         {items.length > VISIT_GOAL && (
           <p className="nudge">You planned to visit {VISIT_GOAL}. Drop {items.length - VISIT_GOAL} to stay on plan, or keep them as backups.</p>
         )}
-        {items.length === 0 && <p className="status">Nothing yet. Star a listing to keep it here.</p>}
+        {failed ? (
+          <p className="status error">Your shortlist could not be loaded. Reload to try again.</p>
+        ) : (
+          items.length === 0 && <p className="status">Nothing yet. Star a listing to keep it here.</p>
+        )}
         <ol className="sl-list">
           {items.map((it) => {
             const x = byId.get(it.property_id);
@@ -79,7 +85,17 @@ export function Shortlist({
                     <span className="sub"> {x.property.city} · {usd(x.property.list_price)} · picked as a {it.strategy}</span>
                     {x.property.status === 'Pending' && <span className="tag warn">Pending: likely under contract</span>}
                   </div>
-                  <button className="link danger" onClick={() => onRemove(it.property_id)} aria-label={`Remove ${x.property.address}`}>Remove</button>
+                  <button
+                    className="link danger"
+                    aria-label={`Remove ${x.property.address}`}
+                    onClick={() => {
+                      onRemove(it.property_id);
+                      // The button is about to disappear; keep focus inside the dialog.
+                      requestAnimationFrame(() => closeRef.current?.focus());
+                    }}
+                  >
+                    Remove
+                  </button>
                 </div>
                 <p className={`verdict small ${ok ? 'pass' : 'fail'}`}>
                   {verdict(x, it.strategy, a)}
