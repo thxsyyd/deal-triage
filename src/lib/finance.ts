@@ -8,8 +8,8 @@ import type { Property, Assumptions } from './types';
  */
 export function monthlyPayment(principal: number, annualRate: number, years: number): number {
   if (principal <= 0) return 0;
-  if (!(years > 0)) throw new RangeError('loan term must be positive when money is borrowed');
   const n = Math.round(years * 12);
+  if (!(n > 0)) throw new RangeError('loan term must be at least one month when money is borrowed');
   const r = annualRate / 12;
   if (r === 0) return principal / n;
   const growth = Math.pow(1 + r, n);

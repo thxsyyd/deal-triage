@@ -78,13 +78,26 @@ arithmetic held. What it found was elsewhere, and more useful:
   using the reviewer's independently computed values.
 - **API errors were unhandled or leaky.** A missing env var crashed the function
   into Vercel's generic error page; `/api/health` echoed raw database errors,
-  which can carry host names. All handlers now go through one guard that logs
-  details server-side and returns a plain 500.
+  which can carry host names. Every handler now catches unexpected errors, logs
+  details server-side only, and returns a plain 500 (503 from the health check).
 
-Things it raised that I kept on purpose, with reasons in the decision log: opex
+Things it raised that I kept on purpose, with reasons in DECISION_LOG.md: opex
 on gross rent rather than effective rent (conservative; with 5% vacancy it is
 the "50% rule"), flip ROI on an all-cash basis, and the 1% rule read against
 price + repairs.
+
+### Second review, on the fixes
+
+Same reviewer, asked to verify rather than trust my summary of the changes.
+It ran the real schema through a local Postgres engine (pglite): the fixed
+version builds all three tables and reseeds idempotently; the old version
+fails with `syntax error at or near "everything"`, confirming the first
+finding was real and not a guess. Mutation testing went from 3 of 3 known
+mutants surviving to 21 of 24 caught. The three survivors were missing
+boundary tests (DSCR exactly at the 1.25 floor, the 1% rule's denominator),
+now added. It also caught a regression my own fix introduced: guarding
+`years <= 0` let a term of 0.01 years round to zero months and divide by zero.
+The guard now checks the month count.
 
 *(more as they come up)*
 

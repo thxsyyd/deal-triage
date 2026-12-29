@@ -11,7 +11,9 @@ if (!url) {
 const sql = neon(url);
 
 // Strip line comments before splitting on ';' so a semicolon in a comment
-// cannot cut a statement in half.
+// cannot cut a statement in half. Deliberately naive: it would mangle '--' or
+// ';' inside string literals or /* */ blocks. schema.sql uses neither; if that
+// changes, switch to running the file as one multi-statement query.
 export function statements(text) {
   return text
     .replace(/--.*$/gm, '')

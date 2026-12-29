@@ -30,6 +30,9 @@ describe('monthlyPayment', () => {
   it('refuses a zero-year term on a real loan instead of reporting no debt', () => {
     expect(() => monthlyPayment(117_000, 0.07, 0)).toThrow(RangeError);
   });
+  it('refuses a term that rounds to zero months', () => {
+    expect(() => monthlyPayment(117_000, 0.07, 0.01)).toThrow(RangeError);
+  });
 });
 
 // Round numbers so every figure below can be checked by hand.
@@ -129,6 +132,20 @@ describe('analyzeRental', () => {
     expect(thin.dscr!).toBeLessThan(1.25);
     expect(thin.passes).toBe(false);
   });
+  it('passes a deal sitting exactly on the DSCR floor', () => {
+    // Exact binary arithmetic: 0% loan of 75k over 25y = 3,000/yr;
+    // rent 625 -> gross 7,500, no vacancy, opex 50% -> NOI 3,750; DSCR 1.25
+    const r = analyzeRental(
+      { ...sample, rent_estimate_monthly: 625 },
+      { ...A, mortgageRate: 0, loanYears: 25, vacancyPct: 0, opexPct: 0.5 },
+    );
+    expect(r.annualDebtService).toBe(3_000);
+    expect(r.dscr).toBe(1.25);
+    expect(r.passes).toBe(true);
+  });
+  it('reads the 1% rule against price + repairs, not price alone', () => {
+    expect(r.rentToCostPct).toBeCloseTo(1.5385, 3); // 2,000 / 130,000
+  });
   it('fails a deal where rent cannot cover the loan', () => {
     const neg = analyzeRental({ ...sample, rent_estimate_monthly: 600 }, A);
     expect(neg.annualCashFlow).toBeLessThan(0);
@@ -160,7 +177,7 @@ describe('seed data regression', () => {
     const r = analyzeRental(p, A);
     expect(r.noi).toBeCloseTo(23_040, 6);
     expect(r.cashOnCashPct).toBeCloseTo(14.67, 2);
-    expect(r.dscr!).toBeCloseTo(2.04, 2);
+    expect(r.dscr!).toBeCloseTo(2.036, 3);
   });
 });
 

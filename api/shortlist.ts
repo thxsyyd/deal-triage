@@ -3,6 +3,10 @@ import { db, clientIdFrom, guarded } from './_db.js';
 const hasNul = (s: string) => s.includes('\u0000'); // Postgres text rejects it
 
 export default guarded(async (req, res) => {
+  if (!['GET', 'POST', 'DELETE'].includes(req.method ?? '')) {
+    res.setHeader('Allow', 'GET, POST, DELETE');
+    return res.status(405).json({ error: 'method not allowed' });
+  }
   const clientId = clientIdFrom(req.headers['x-client-id']);
   if (!clientId) return res.status(400).json({ error: 'missing or invalid x-client-id' });
   const sql = db();
@@ -44,12 +48,9 @@ export default guarded(async (req, res) => {
 
   if (req.method === 'DELETE') {
     const propertyId = req.query.propertyId;
-    if (typeof propertyId !== 'string' || !propertyId)
+    if (typeof propertyId !== 'string' || !propertyId || hasNul(propertyId))
       return res.status(400).json({ error: 'propertyId required' });
     await sql`delete from shortlist where client_id = ${clientId} and property_id = ${propertyId}`;
     return res.status(204).end();
   }
-
-  res.setHeader('Allow', 'GET, POST, DELETE');
-  return res.status(405).json({ error: 'method not allowed' });
 });
