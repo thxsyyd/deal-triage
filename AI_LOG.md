@@ -34,6 +34,15 @@ rule investors actually use. On a $200k ARV with $30k repairs they differ by
 $9,000. The test file pins the correct one at $110,000 so a later refactor
 cannot quietly swap it.
 
+**Extensionless import in the serverless functions.** I wrote
+`import { db } from './_db'` in `api/`. `tsc` and Vite both resolve that, so the
+local build and tests passed. But the package is `"type": "module"` and Vercel
+transpiles each function file without bundling, so Node's ESM loader would look
+for a file literally named `_db` and throw `ERR_MODULE_NOT_FOUND` in production.
+Caught on a pre-push read of the API, before the first deploy; changed to
+`./_db.js`, which TypeScript maps back to `_db.ts`. Lesson: a green local build
+says nothing about the runtime's module loader.
+
 *(more as they come up)*
 
 ## How I verified the work

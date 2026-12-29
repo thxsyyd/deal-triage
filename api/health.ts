@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { db } from './_db';
+import { db } from './_db.js';
 
 // Deploy smoke test: proves the function runs and the database answers.
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
