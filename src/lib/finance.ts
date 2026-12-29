@@ -3,30 +3,31 @@ import type { Property, Assumptions } from './types';
 /**
  * Monthly payment on a fully amortizing loan.
  *   M = P * [ r(1+r)^n ] / [ (1+r)^n - 1 ]
- * r is the monthly rate, n the number of monthly payments.
- * A zero rate degenerates to principal spread evenly, which the formula
- * above cannot express (it divides by zero), so it is handled separately.
+ * annualRate is a decimal (0.07). A zero rate degenerates to principal spread
+ * evenly, which the formula cannot express (division by zero).
  */
-export function monthlyPayment(principal: number, annualRatePct: number, years: number): number {
+export function monthlyPayment(principal: number, annualRate: number, years: number): number {
   if (principal <= 0) return 0;
+  if (!(years > 0)) throw new RangeError('loan term must be positive when money is borrowed');
   const n = Math.round(years * 12);
-  if (n <= 0) return 0;
-  const r = annualRatePct / 100 / 12;
+  const r = annualRate / 12;
   if (r === 0) return principal / n;
   const growth = Math.pow(1 + r, n);
   return (principal * r * growth) / (growth - 1);
 }
 
 export interface FlipResult {
-  /** Highest price the 70% rule allows, given ARV and repairs. */
+  /** Highest price the 70% rule allows: arvRule x ARV - repairs. */
   maxOffer: number;
-  /** How far the asking price sits below that ceiling. Negative means overpriced. */
+  /** Ceiling minus asking price. Negative means overpriced. */
   margin: number;
+  closingCost: number;
   holdingCost: number;
   sellingCost: number;
+  /** Price + repairs + buy-side closing + holding: all cash sunk before the sale. */
   allInCost: number;
   profit: number;
-  /** Profit over cash sunk in, not over ARV. */
+  /** Profit over all-in cost, assuming an all-cash purchase. Not annualized. */
   roiPct: number;
   passes: boolean;
 }
@@ -35,13 +36,15 @@ export function analyzeFlip(p: Property, a: Assumptions): FlipResult {
   const maxOffer = p.arv_estimate * a.arvRule - p.repair_estimate;
   const margin = maxOffer - p.list_price;
   const basis = p.list_price + p.repair_estimate;
+  const closingCost = p.list_price * a.purchaseClosingPct;
   const holdingCost = basis * a.holdingCostMonthlyPct * a.holdingMonths;
   const sellingCost = p.arv_estimate * a.sellingCostPct;
-  const allInCost = basis + holdingCost;
+  const allInCost = basis + closingCost + holdingCost;
   const profit = p.arv_estimate - allInCost - sellingCost;
   return {
     maxOffer,
     margin,
+    closingCost,
     holdingCost,
     sellingCost,
     allInCost,
@@ -55,19 +58,22 @@ export interface RentalResult {
   grossAnnualRent: number;
   effectiveRent: number;
   operatingExpenses: number;
-  /** Net operating income: before debt, by definition. */
+  /** Net operating income: before any debt, by definition. */
   noi: number;
-  /** NOI over total project cost (price + repairs), not over the loan. */
+  /** Standard cap rate: NOI over purchase price. */
   capRatePct: number;
+  /** NOI over price + repairs. What the deal yields on everything you put in. */
+  yieldOnCostPct: number;
   monthlyPayment: number;
   annualDebtService: number;
   annualCashFlow: number;
   cashInvested: number;
+  /** Annual pre-tax cash flow over cash invested (down + repairs + closing). */
   cashOnCashPct: number;
-  /** Below 1.0 the rent does not cover the loan. */
-  dscr: number;
-  /** Monthly rent over all-in cost: the "1% rule". */
-  rentToPricePct: number;
+  /** NOI over debt service. null when nothing is borrowed. */
+  dscr: number | null;
+  /** Monthly rent over price + repairs: the "1% rule", read strictly. */
+  rentToCostPct: number;
   passes: boolean;
 }
 
@@ -75,29 +81,33 @@ export function analyzeRental(p: Property, a: Assumptions): RentalResult {
   const allIn = p.list_price + p.repair_estimate;
   const grossAnnualRent = p.rent_estimate_monthly * 12;
   const effectiveRent = grossAnnualRent * (1 - a.vacancyPct);
+  // Opex on gross rent, not effective: the conservative reading, and with 5%
+  // vacancy it reproduces the "50% rule" investors quote.
   const operatingExpenses = grossAnnualRent * a.opexPct;
   const noi = effectiveRent - operatingExpenses;
 
   const down = p.list_price * a.downPaymentPct;
   const loan = p.list_price - down;
-  const pmt = monthlyPayment(loan, a.mortgageRatePct, a.loanYears);
+  const pmt = monthlyPayment(loan, a.mortgageRate, a.loanYears);
   const annualDebtService = pmt * 12;
-  const cashInvested = down + p.repair_estimate + p.list_price * a.closingCostPct;
+  const cashInvested = down + p.repair_estimate + p.list_price * a.purchaseClosingPct;
   const annualCashFlow = noi - annualDebtService;
+  const dscr = annualDebtService > 0 ? noi / annualDebtService : null;
 
   return {
     grossAnnualRent,
     effectiveRent,
     operatingExpenses,
     noi,
-    capRatePct: allIn > 0 ? (noi / allIn) * 100 : 0,
+    capRatePct: p.list_price > 0 ? (noi / p.list_price) * 100 : 0,
+    yieldOnCostPct: allIn > 0 ? (noi / allIn) * 100 : 0,
     monthlyPayment: pmt,
     annualDebtService,
     annualCashFlow,
     cashInvested,
     cashOnCashPct: cashInvested > 0 ? (annualCashFlow / cashInvested) * 100 : 0,
-    dscr: annualDebtService > 0 ? noi / annualDebtService : Infinity,
-    rentToPricePct: allIn > 0 ? (p.rent_estimate_monthly / allIn) * 100 : 0,
-    passes: annualCashFlow > 0,
+    dscr,
+    rentToCostPct: allIn > 0 ? (p.rent_estimate_monthly / allIn) * 100 : 0,
+    passes: annualCashFlow > 0 && (dscr === null || dscr >= a.minDscr),
   };
 }

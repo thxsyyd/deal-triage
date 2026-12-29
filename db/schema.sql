@@ -1,4 +1,4 @@
--- Listings are seed data; everything a user creates hangs off client_id.
+-- Listings are seed data. Everything a user creates hangs off client_id.
 -- There is no login: each browser gets a random id, so a reviewer's shortlist
 -- never mixes with anyone else's.
 

@@ -1,7 +1,8 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { db, clientIdFrom } from './_db.js';
+import { db, clientIdFrom, guarded } from './_db.js';
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+const hasNul = (s: string) => s.includes('\u0000'); // Postgres text rejects it
+
+export default guarded(async (req, res) => {
   const clientId = clientIdFrom(req.headers['x-client-id']);
   if (!clientId) return res.status(400).json({ error: 'missing or invalid x-client-id' });
   const sql = db();
@@ -14,10 +15,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (req.method === 'POST') {
-    const { propertyId, strategy, note = '' } = (req.body ?? {}) as Record<string, unknown>;
-    if (typeof propertyId !== 'string') return res.status(400).json({ error: 'propertyId required' });
-    if (strategy !== 'flip' && strategy !== 'rental') return res.status(400).json({ error: 'strategy must be flip or rental' });
-    if (typeof note !== 'string' || note.length > 500) return res.status(400).json({ error: 'note must be a string of at most 500 chars' });
+    let body: unknown;
+    try {
+      body = req.body; // the getter throws on malformed JSON
+    } catch {
+      return res.status(400).json({ error: 'body must be valid JSON' });
+    }
+    const { propertyId, strategy, note = '' } = (body ?? {}) as Record<string, unknown>;
+    if (typeof propertyId !== 'string' || !propertyId || hasNul(propertyId))
+      return res.status(400).json({ error: 'propertyId required' });
+    if (strategy !== 'flip' && strategy !== 'rental')
+      return res.status(400).json({ error: 'strategy must be flip or rental' });
+    if (typeof note !== 'string' || note.length > 500 || hasNul(note))
+      return res.status(400).json({ error: 'note must be text of at most 500 characters' });
     try {
       await sql`
         insert into shortlist (client_id, property_id, strategy, note)
@@ -25,8 +35,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         on conflict (client_id, property_id)
         do update set strategy = excluded.strategy, note = excluded.note`;
     } catch (err) {
-      // foreign key: unknown property id
-      if ((err as { code?: string }).code === '23503') return res.status(404).json({ error: 'no such property' });
+      if ((err as { code?: string }).code === '23503')
+        return res.status(404).json({ error: 'no such property' });
       throw err;
     }
     return res.status(201).json({ ok: true });
@@ -34,11 +44,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'DELETE') {
     const propertyId = req.query.propertyId;
-    if (typeof propertyId !== 'string') return res.status(400).json({ error: 'propertyId required' });
+    if (typeof propertyId !== 'string' || !propertyId)
+      return res.status(400).json({ error: 'propertyId required' });
     await sql`delete from shortlist where client_id = ${clientId} and property_id = ${propertyId}`;
     return res.status(204).end();
   }
 
   res.setHeader('Allow', 'GET, POST, DELETE');
   return res.status(405).json({ error: 'method not allowed' });
-}
+});

@@ -23,33 +23,61 @@ export type Strategy = 'flip' | 'rental';
 
 /**
  * Every number the user is allowed to disagree with lives here.
- * Defaults are the rules of thumb US investors actually quote; each one is
- * shown next to the result so nothing is hidden in the code.
+ * All rates are decimals: 0.07 means 7%. The UI converts for display.
  */
 export interface Assumptions {
+  // Both strategies
+  purchaseClosingPct: number;   // 0.03 of purchase price, paid in cash
   // Flip
-  arvRule: number;              // 0.70  -> the "70% rule"
-  sellingCostPct: number;       // 0.08  agent fees + closing, as share of ARV
-  holdingMonths: number;        // 5     rehab + days to sell
-  holdingCostMonthlyPct: number;// 0.01  of (price + repair), per month
+  arvRule: number;              // 0.70, the "70% rule"
+  sellingCostPct: number;       // 0.08 of ARV: agent fees + seller closing
+  holdingMonths: number;        // 5, rehab plus time to sell
+  holdingCostMonthlyPct: number;// 0.01 of (price + repair), per month
   // Rental
-  downPaymentPct: number;       // 0.25  investor loans rarely go below this
-  mortgageRatePct: number;      // 7.0   annual, percent
+  downPaymentPct: number;       // 0.25, investor loans rarely go lower
+  mortgageRate: number;         // 0.07 annual
   loanYears: number;            // 30
   vacancyPct: number;           // 0.05
-  opexPct: number;              // 0.45  tax, insurance, mgmt, maintenance
-  closingCostPct: number;       // 0.03  of purchase price, paid in cash
+  opexPct: number;              // 0.45 of gross rent: tax, insurance, mgmt, upkeep
+  minDscr: number;              // 1.25, a typical lender floor
 }
 
 export const DEFAULT_ASSUMPTIONS: Assumptions = {
+  purchaseClosingPct: 0.03,
   arvRule: 0.70,
   sellingCostPct: 0.08,
   holdingMonths: 5,
   holdingCostMonthlyPct: 0.01,
   downPaymentPct: 0.25,
-  mortgageRatePct: 7.0,
+  mortgageRate: 0.07,
   loanYears: 30,
   vacancyPct: 0.05,
   opexPct: 0.45,
-  closingCostPct: 0.03,
+  minDscr: 1.25,
 };
+
+/** Inclusive bounds. Anything outside is rejected, not clamped, so a typo is visible. */
+export const ASSUMPTION_LIMITS: Record<keyof Assumptions, [number, number]> = {
+  purchaseClosingPct: [0, 0.2],
+  arvRule: [0.4, 1],
+  sellingCostPct: [0, 0.2],
+  holdingMonths: [0, 36],
+  holdingCostMonthlyPct: [0, 0.05],
+  downPaymentPct: [0, 1],
+  mortgageRate: [0, 0.25],
+  loanYears: [1, 40],
+  vacancyPct: [0, 0.5],
+  opexPct: [0, 0.9],
+  minDscr: [0, 3],
+};
+
+export function validateAssumptions(a: Assumptions): string[] {
+  const errors: string[] = [];
+  for (const key of Object.keys(ASSUMPTION_LIMITS) as (keyof Assumptions)[]) {
+    const v = a[key];
+    const [lo, hi] = ASSUMPTION_LIMITS[key];
+    if (typeof v !== 'number' || !Number.isFinite(v)) errors.push(`${key} must be a number`);
+    else if (v < lo || v > hi) errors.push(`${key} must be between ${lo} and ${hi}`);
+  }
+  return errors;
+}

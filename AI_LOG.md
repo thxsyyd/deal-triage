@@ -7,6 +7,7 @@ Kept live while building, not reconstructed afterwards.
 | Tool | What I used it for |
 |---|---|
 | Claude Code (Opus) | Pair work for the whole build: checking the premise, writing the finance module and its tests, UI, deploy |
+| A second Claude Code agent, briefed separately | Independent reviewer after each chunk. Given the code and the spec, never the builder's conclusions; not allowed to edit files |
 
 ## Three prompts that mattered
 
@@ -43,9 +44,54 @@ Caught on a pre-push read of the API, before the first deploy; changed to
 `./_db.js`, which TypeScript maps back to `_db.ts`. Lesson: a green local build
 says nothing about the runtime's module loader.
 
+### Caught by the independent reviewer (first review, before any deploy)
+
+The reviewer re-implemented every formula in a separate script without importing
+my module and recomputed all 30 listings: largest difference 3.6e-12, so the
+arithmetic held. What it found was elsewhere, and more useful:
+
+- **Setup script would have failed on first run.** `db/setup.mjs` split the
+  schema on `;`, and a comment on line 1 contained a semicolon. The second
+  "statement" began with bare English text, so `create table properties` would
+  never run and everything after it fails. I had noticed this myself while
+  writing the reviewer's brief and deliberately left it out, to see whether a
+  reviewer without my hints would find it. It did, by running the split logic
+  against the real file. Fixed twice over: removed the semicolon, and the
+  script now strips comments before splitting.
+- **Flip ignored buy-side closing costs while rental charged 3%.** Not a typo,
+  an inconsistency between two functions, which no single-function test could
+  see. It overstated flip profit by about 3% of price and flipped P002, P015
+  and P020 from profitable to losing. Both strategies now share one
+  `purchaseClosingPct`.
+- **"Cap rate" was really yield on cost.** I divided NOI by price + repairs.
+  The standard cap rate divides by purchase price; on P001 that is 8.82% vs
+  10.23%. A reviewer checking the math would call mine wrong. Now both are
+  computed and labelled separately.
+- **Unit trap in the assumptions.** Mortgage rate was 7 while every other rate
+  was 0.05. A user typing 5 for vacancy would have produced NOI of −$142k. All
+  rates are now decimals, and `validateAssumptions` rejects out-of-range input
+  instead of clamping it, so a typo is visible.
+- **Three tests could not fail.** Mutation testing showed that swapping the
+  cash-on-cash denominator, writing DSCR as cash flow over debt, or changing
+  `>=` to `>` on the 70% rule all left 20/20 green. Added exact assertions for
+  each, a boundary test at margin = 0, and regression tests on P001 and P021
+  using the reviewer's independently computed values.
+- **API errors were unhandled or leaky.** A missing env var crashed the function
+  into Vercel's generic error page; `/api/health` echoed raw database errors,
+  which can carry host names. All handlers now go through one guard that logs
+  details server-side and returns a plain 500.
+
+Things it raised that I kept on purpose, with reasons in the decision log: opex
+on gross rent rather than effective rent (conservative; with 5% vacancy it is
+the "50% rule"), flip ROI on an all-cash basis, and the 1% rule read against
+price + repairs.
+
 *(more as they come up)*
 
 ## How I verified the work
+
+- A separate agent reviews each chunk cold: it reruns tests and build itself,
+  recomputes with its own code, and mutation-tests the suite.
 
 - Amortization: three outside table values, not self-comparison.
 - Flip and rental math: hand-computed a round-number property ($100k ask,
