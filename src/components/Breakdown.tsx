@@ -3,7 +3,7 @@ import type { Analyzed } from '../lib/rank';
 import { dscr2 } from '../lib/finance';
 import { usd, pct, share } from '../format';
 
-type Line = { label: string; how: string; value: string; strong?: boolean };
+type Line = { label: string; how: string; value: string; strong?: boolean; neg?: boolean };
 
 /**
  * The full math behind a card, one line per step, each naming the formula and
@@ -17,7 +17,7 @@ export function Breakdown({ x, strategy, a }: { x: Analyzed; strategy: Strategy;
       <table>
         <tbody>
           {lines.map((l) => (
-            <tr key={l.label} className={l.strong ? 'strong' : ''}>
+            <tr key={l.label} className={[l.strong && 'strong', l.neg && 'neg'].filter(Boolean).join(' ')}>
               <th scope="row">{l.label}</th>
               <td className="how">{l.how}</td>
               <td className="val">{l.value}</td>
@@ -41,7 +41,7 @@ function flipLines({ property: p, flip: f }: Analyzed, a: Assumptions): Line[] {
     { label: 'Holding', how: `${share(a.holdingCostMonthlyPct)}/mo × (asking + repairs) × ${a.holdingMonths} mo`, value: usd(f.holdingCost) },
     { label: 'All-in cost', how: 'asking + repairs + closing + holding', value: usd(f.allInCost) },
     { label: 'Selling costs', how: `${share(a.sellingCostPct)} × ARV`, value: usd(f.sellingCost) },
-    { label: 'Profit', how: 'ARV − all-in − selling', value: usd(f.profit), strong: true },
+    { label: 'Profit', how: 'ARV − all-in − selling', value: usd(f.profit), strong: true, neg: Math.round(f.profit) < 0 },
     { label: 'ROI', how: 'profit ÷ all-in, all cash, not annualized', value: pct(f.roiPct) },
   ];
 }

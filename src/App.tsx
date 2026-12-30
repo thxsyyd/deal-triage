@@ -442,7 +442,7 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabl
         {strategy === 'flip' ? (
           <>
             <Num label={`Max offer (${share(a.arvRule)} rule)`} value={usd(x.flip.maxOffer)} />
-            <Num label="Profit if bought at asking" value={usd(x.flip.profit)} sub={`${pct(x.flip.roiPct)} ROI`} key_ />
+            <Num label="Profit if bought at asking" value={usd(x.flip.profit)} sub={`${pct(x.flip.roiPct)} ROI`} key_ negative={Math.round(x.flip.profit) < 0} />
           </>
         ) : (
           <>
@@ -472,11 +472,11 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabl
 }
 
 /** `key_` marks the figure each strategy is judged by: profit for a flip, cash-on-cash for a rental. */
-function Num({ label, value, sub, key_ = false }: { label: string; value: string; sub?: string; key_?: boolean }) {
+function Num({ label, value, sub, key_ = false, negative = false }: { label: string; value: string; sub?: string; key_?: boolean; negative?: boolean }) {
   return (
     <div className={`num${key_ ? ' key' : ''}`}>
       <dt>{label}</dt>
-      <dd>
+      <dd className={negative ? 'neg' : undefined}>
         {value}
         {sub && <span className="sub"> {sub}</span>}
       </dd>
