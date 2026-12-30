@@ -8,6 +8,7 @@ import { api } from './lib/api';
 import { usd, pct, share } from './format';
 import { AssumptionsPanel } from './components/AssumptionsPanel';
 import { createSaver } from './lib/saver';
+import { loadStrategy, saveStrategy } from './lib/strategyPref';
 import type { SaveState } from './lib/saver';
 import { Breakdown } from './components/Breakdown';
 import { Shortlist, VISIT_GOAL } from './components/Shortlist';
@@ -19,7 +20,8 @@ type Load = { state: 'loading' } | { state: 'error'; message: string } | { state
 export default function App() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [assumptions, setAssumptions] = useState<Assumptions>(DEFAULT_ASSUMPTIONS);
-  const [strategy, setStrategy] = useState<Strategy>('flip');
+  const [strategy, setStrategy] = useState<Strategy>(() => loadStrategy());
+  useEffect(() => saveStrategy(strategy), [strategy]);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [save, setSave] = useState<SaveState>('idle');
   const [reset, setReset] = useState<AssumptionKey[]>([]);

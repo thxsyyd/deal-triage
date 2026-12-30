@@ -44,7 +44,7 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
 | AC9 | Pending listings are marked as likely unavailable | P022 shows a tag |
 | AC10 | Usable on a 375 px wide phone | Real phone or emulator, full core flow |
 | AC11 | Finance logic has tests that run in CI | GitHub Actions green |
-| AC12 | Opens on Flip; failing listings sit collapsed below the passing ones, with how far each missed | First load |
+| AC12 | First visit opens on Flip, later visits on the last strategy used; failing listings sit collapsed below the passing ones, with how far each missed | Private window, then switch and refresh |
 | AC13 | A 4th shortlist pick is allowed and shows a nudge | Add four |
 | AC14 | "Not for me" takes a listing out of the ranking, can be undone or restored, and is stored like the shortlist | Dismiss one, refresh, restore it |
 
@@ -76,7 +76,9 @@ She gets about 40 off-market listings a week and has 10 minutes to pick the
 ## Product decisions (Daisy, 2026-12-28)
 
 1. **Default strategy is Flip.** Flippers are New Western's core buyers, and
-   opening on "8 of 30 pass" shows the triage in the first second.
+   opening on "8 of 30 pass" shows the triage in the first second. After the
+   first visit, the browser remembers the last strategy chosen (Daisy, after
+   testing: a refresh that jumped back to Flip felt like losing her place).
 2. **Shortlist warns past 3, does not block.** The goal is three; the investor
    still decides. A fourth pick shows a nudge, not an error.
 3. **Failing listings collapse at the bottom.** One line says how many failed;
