@@ -4,7 +4,7 @@ Out of 40 listings a week, the three worth a site visit, picked in ten minutes, 
 
 - **Live:** https://deal-triage-gamma.vercel.app (no login; each browser keeps its own shortlist)
 - **Track:** 1, Investor Marketplace
-- **Video walkthrough:** *(link added at submission)*
+- **Video walkthrough:** https://youtu.be/Zrhcx8vkiU4 (4 min 27 s, captions available)
 
 ## The problem
 
