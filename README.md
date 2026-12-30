@@ -17,7 +17,7 @@ estimates, so a single score with no reasoning is not something she can trust.
 
 ## What I built
 
-1. **Open the site.** It starts on Flip with the week already triaged:
+1. **Open the site.** A first visit starts on Flip (later visits remember the last strategy), with the week already triaged:
    "30 in · 8 pass as a flip". Passing listings are ranked; the 22 that fail
    sit collapsed at the bottom, closest miss first.
 2. **Switch to Rental.** A different 13 pass, ranked by cash-on-cash.
@@ -48,7 +48,7 @@ Requirements and acceptance criteria: [SPEC.md](SPEC.md). Build plan: [PLAN.md](
 
 | Part | Choice | Why |
 |---|---|---|
-| Front end | React 19, TypeScript, Vite, plain CSS | What I ship fastest in; no component library to fight on a 24-hour clock |
+| Front end | React 19, TypeScript, Vite, plain CSS | What I ship fastest in; no component library to fight on a 24-hour clock. Colours (charcoal and gold) and type (Source Sans) follow New Western's public site so the tool would sit naturally beside their portal; no logo or name is used, and gold only carries text in darker shades that meet WCAG AA contrast |
 | API | Vercel serverless functions in `api/` (Node, TypeScript) | Same repo, same deploy, no separate server |
 | Database | Neon Postgres via the Vercel integration | The job's stack names PostgreSQL; free tier, same region as the functions (iad1) |
 | Math | `src/lib/finance.ts`, `src/lib/rank.ts`, pure functions | Runs in the browser so an edit re-ranks instantly; the API reuses the same validation |
@@ -95,7 +95,7 @@ Environment variables (names only): `DATABASE_URL`.
 npm test
 ```
 
-101 tests, run on every push by GitHub Actions. They cover the finance math
+105 tests, run on every push by GitHub Actions. They cover the finance math
 (amortization pinned to published mortgage tables, every flip and rental
 figure on a hand-checked property), ranking and verdict text on the seed data
 (expected ids from an independent script, not from this code), rounding edges
@@ -106,7 +106,7 @@ client id, the ordered save queue, and dismissals.
 
 Built with Claude Code as a pair, with a second agent as an independent
 reviewer after every two slices. What the AI got wrong and how it was caught:
-[AI_LOG.md](AI_LOG.md) (one page), with every entry in [AI_LOG_DETAILS.md](AI_LOG_DETAILS.md). Full transcript: *(link added at submission)*.
+[AI_LOG.md](AI_LOG.md) (one page), with every entry in [AI_LOG_DETAILS.md](AI_LOG_DETAILS.md). AI history: [Claude Code, condensed](docs/ai-history/claude-code-build-transcript-condensed.md) and [a separate assistant used for research and review](docs/ai-history/separate-ai-assistant-summary.md).
 
 ## Known limitations
 

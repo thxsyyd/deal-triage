@@ -28,7 +28,7 @@ houses are on top and the rest are not.
 
 **3. Math in the browser, validation shared with the API (technical).**
 - Options: compute on the server and fetch results; or pure functions in the browser.
-- Why: changing an assumption should re-rank 30 listings instantly, with no round trip. `finance.ts` and `rank.ts` are pure functions with 84 tests of their own (101 across the suite); the API imports the same `normalizeAssumptions`, so the server never stores a value the UI would reject.
+- Why: changing an assumption should re-rank 30 listings instantly, with no round trip. `finance.ts` and `rank.ts` are pure functions with 84 tests of their own (105 across the suite); the API imports the same `normalizeAssumptions`, so the server never stores a value the UI would reject.
 
 **4. A random id per browser instead of accounts (technical).**
 - Options: email login; a demo account; an anonymous id kept in localStorage.

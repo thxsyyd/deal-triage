@@ -64,7 +64,7 @@ Verdict copy, so cards say *why* and not just a score. Numbers are from the seed
 | T6 | Assumptions panel | Typing 500 for vacancy % is refused; a valid change survives reload | AC5, AC6 |
 | T7 | Shortlist drawer with notes and the 4th-pick nudge | Add, note, reload, still there; 4th shows nudge | AC7, AC13 |
 | T8 | Phone layout and CI | Full core flow at 375 px; GitHub Actions runs tests and build | AC10, AC11 |
-| T10 | "Not for me": dismiss, undo, restore; `api/dismissed.ts`; ranking excludes dismissed (added after Muse's acceptance check) | Dismissed survives refresh; undo restores a shortlist pick with its note | AC14 |
+| T10 | "Not for me": dismiss, undo, restore; `api/dismissed.ts`; ranking excludes dismissed (added after an external acceptance check) | Dismissed survives refresh; undo restores a shortlist pick with its note | AC14 |
 | T9 | Reviewer agent: end to end in a real browser, desktop and 375 px | Report with no blocking findings | all |
 
 Docs (README, decision log, AI log) are written as tasks finish, not at the end.

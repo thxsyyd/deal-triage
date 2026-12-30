@@ -8,7 +8,7 @@ One page. Every entry in full, in the order it happened: [AI_LOG_DETAILS.md](AI_
 |---|---|
 | Claude Code (Claude Opus) | Pair programming for the whole build: data check, finance module, API, UI, deploy, docs |
 | A second Claude Code agent, briefed separately each time | Independent reviewer and UI tester. Given the code and the spec, never the builder's conclusions; not allowed to edit files or write to production |
-| Muse | Reading the challenge, choosing a track, and a final acceptance check against the rubric |
+| A separate AI assistant | Reading the challenge, choosing a track, researching workflows, and a final acceptance check against the rubric. It did not write application code |
 
 ## Three prompts that mattered
 
@@ -22,7 +22,7 @@ My own words, translated from Chinese.
    testing in a preview by setting whole values. The agent typed key by key and
    found that the acceptance test for bad input failed as written, and that
    writing a shortlist note lost focus and closed the drawer.
-3. **"Muse found a few well-starred repos to standardise our workflow; pick one."**
+3. **"I had another assistant find a few well-starred repos to standardise our workflow; pick one."**
    We took the skeleton of GitHub's Spec Kit: a one-page spec with acceptance
    criteria, a plan reviewed before UI code, small slices, and a final check
    against the spec.
@@ -47,7 +47,7 @@ My own words, translated from Chinese.
 
 - Mortgage payments pinned to published amortization tables, not to the code.
 - Every figure on five listings recomputed by a separate script that does not
-  import the app; 101 tests, run on every push by GitHub Actions.
+  import the app; 105 tests, run on every push by GitHub Actions.
 - Mutation testing by the reviewer: deliberately broken code must fail a test.
 - Real-browser passes at desktop and phone width, with server failures injected.
 - Production checked after each deploy, with throwaway ids that were deleted.
@@ -62,5 +62,5 @@ My own words, translated from Chinese.
 
 ## Full history
 
-- Claude Code transcript: *(added at submission)*
-- Muse conversation: *(added at submission)*
+- Claude Code, condensed and redacted, from the moment the window opened: [docs/ai-history/claude-code-build-transcript-condensed.md](docs/ai-history/claude-code-build-transcript-condensed.md)
+- The separate assistant: [docs/ai-history/separate-ai-assistant-summary.md](docs/ai-history/separate-ai-assistant-summary.md)

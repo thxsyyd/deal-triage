@@ -188,9 +188,9 @@ Known and left: while typing 500, the numbers show 50% for one keystroke
 before reverting. That is live preview working as designed; nothing out of
 range is ever kept.
 
-### "Not for me", added after Muse's acceptance check
+### "Not for me", added after an external acceptance check
 
-Built after Muse's rubric pass pointed out that dismissing a listing was part
+Built after a separate assistant's rubric pass pointed out that dismissing a listing was part
 of the expected flow. The UI agent's pass on it found the happy path clean on
 desktop and phone, and four problems that only show when the server fails or
 for keyboard users:
