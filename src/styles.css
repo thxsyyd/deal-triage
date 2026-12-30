@@ -1,30 +1,37 @@
 :root {
   --ink: #16181d; --muted: #5d6470; --line: #e3e6ea; --bg: #f7f8fa; --card: #fff;
   --pass: #126b3a; --pass-bg: #e8f5ee; --fail: #9a3412; --fail-bg: #fdf0e8; --warn: #8a5a00; --warn-bg: #fff4d6;
-  --accent: #16181d;
+  --accent: #1d4ed8; --accent-ink: #fff; --accent-soft: #e8eefc;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink); background: var(--bg); line-height: 1.4;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
 button { font: inherit; cursor: pointer; }
-.page { max-width: 880px; margin: 0 auto; padding: 16px 16px 64px; }
+.page { max-width: 980px; margin: 0 auto; padding: 0 20px 64px; }
+/* Money and ratios line up in columns wherever they appear. */
+.price, .tally, .num dd, .breakdown .val, .pill, .verdict, .estimates { font-variant-numeric: tabular-nums; }
 
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  position: sticky; top: 0; z-index: 10; padding: 12px 0; margin: 0 0 2px;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  box-shadow: 0 6px 12px -10px rgba(15, 18, 24, 0.25); }
 .brand h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
 .tally { margin: 2px 0 0; color: var(--muted); }
 .tally strong { color: var(--ink); }
 
 .switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--card); padding: 3px; }
 .switch button { border: 0; background: none; padding: 8px 18px; border-radius: 999px; color: var(--muted); min-height: 40px; }
-.switch button.on { background: var(--accent); color: #fff; }
+.switch button.on { background: var(--accent); color: var(--accent-ink); }
+.switch button:not(.on):hover { color: var(--ink); }
 
 .strip { margin: 14px 0 18px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
 .strip-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
 .strip-items { flex: 1; min-width: 200px; }
 .save { font-size: 12px; color: var(--muted); }
 .save.error { color: var(--fail); }
-.link { border: 0; background: none; padding: 6px 4px; color: #1d4ed8; font-weight: 600; min-height: 44px; min-width: 44px; }
+.link { border: 0; background: none; padding: 6px 4px; color: var(--accent); font-weight: 600; min-height: 44px; min-width: 44px; border-radius: 6px; }
+.link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .link:disabled { color: var(--muted); cursor: default; }
 .notice { margin: 8px 0 0; color: var(--warn); }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -54,7 +61,10 @@ button { font: inherit; cursor: pointer; }
 .card-head { display: grid; grid-template-columns: auto 1fr auto auto; grid-template-areas: "rank where price star"; gap: 12px; align-items: start; }
 .card-head .rank { grid-area: rank; } .card-head .where { grid-area: where; } .card-head .price { grid-area: price; } .card-head .star { grid-area: star; }
 .card-head:not(:has(.rank)) { grid-template-columns: 1fr auto auto; grid-template-areas: "where price star"; }
-.rank { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 600; font-size: 14px; }
+.rank { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #eceef1; color: var(--muted); display: grid; place-items: center; font-weight: 600; font-size: 14px; }
+/* The three worth a visit: accent badge and a left rule. */
+.card.top3 { border-left: 4px solid var(--accent); padding-left: 13px; }
+.card.top3 .rank { background: var(--accent); color: var(--accent-ink); }
 .where { flex: 1; min-width: 0; }
 .where h2 { font-size: 16px; margin: 0; }
 .sub { color: var(--muted); font-size: 13px; font-weight: 400; }
@@ -68,7 +78,9 @@ button { font: inherit; cursor: pointer; }
 
 .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 8px; }
 .num dt { color: var(--muted); font-size: 13px; }
-.num dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.num dd { margin: 0; font-weight: 600; }
+.num.key dd { font-size: 22px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.num.key dd .sub { font-size: 13px; font-weight: 500; }
 
 .estimates { margin: 0; font-size: 13px; color: var(--muted); }
 .tag { display: inline-block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 6px; }
@@ -79,7 +91,11 @@ button { font: inherit; cursor: pointer; }
 .failing .hint { font-weight: 400; margin-left: 8px; font-size: 13px; }
 
 @media (max-width: 520px) {
-  .page { padding: 12px 12px 48px; }
+  .page { padding: 0 12px 48px; }
+  /* Three rows on a phone: sticky would cover 15% of the screen, so it scrolls away. */
+  .top { padding: 8px 0; gap: 8px; position: static; box-shadow: none; }
+  .brand h1 { font-size: 18px; }
+  .card.top3 { padding-left: 9px; }
   .card { padding: 12px; }
   .card-head { grid-template-columns: auto 1fr auto; grid-template-areas: "rank where star" ". price price"; row-gap: 2px; }
   .card-head:not(:has(.rank)) { grid-template-columns: 1fr auto; grid-template-areas: "where star" "price price"; }
@@ -90,9 +106,12 @@ button { font: inherit; cursor: pointer; }
   .breakdown .how { grid-column: 1 / -1; grid-row: 2; padding: 0 0 6px; }
 }
 
-.pill { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 14px; min-height: 40px; margin-left: auto; }
+.pill { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 14px; min-height: 44px; margin-left: auto; }
+.pill:hover { border-color: var(--accent); }
 .pill.over { border-color: var(--warn); background: var(--warn-bg); }
-.star { border: 0; background: none; font-size: 24px; line-height: 1; color: var(--muted); width: 44px; height: 44px; margin: -8px -8px 0 0; border-radius: 8px; }
+.star { border: 1px solid transparent; background: none; font-size: 24px; line-height: 1; color: #9aa1ab; width: 44px; height: 44px; margin: -8px -8px 0 0; border-radius: 10px; transition: background 0.12s, color 0.12s, transform 0.08s; }
+.star:hover:not(:disabled) { background: #fff7e6; color: #b45309; border-color: #f5d9a8; }
+.star:active:not(:disabled) { transform: scale(0.92); }
 .star:disabled { opacity: 0.35; cursor: not-allowed; }
 .banner { margin: 0 0 12px; padding: 8px 10px; background: var(--warn-bg); border-radius: 8px; }
 .star.on { color: #b45309; }
@@ -116,13 +135,15 @@ button { font: inherit; cursor: pointer; }
 }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.link:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+.link:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.field input:focus { border-color: var(--accent); }
 
 .card-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 6px; }
 .card-actions .more { margin-top: 0; }
 .link.quiet { color: var(--muted); font-weight: 500; }
+.link.quiet:hover:not(:disabled) { color: var(--fail); }
 .toast { display: flex; align-items: center; gap: 14px; }
-.toast-action { border: 0; background: none; color: #93c5fd; font-weight: 700; padding: 8px 4px; min-height: 40px; }
+.toast-action { border: 0; background: none; color: #93c5fd; font-weight: 700; padding: 8px 4px; min-height: 44px; }
 .dismissed summary { color: var(--muted); }
 .card.gone { padding: 8px 12px; opacity: 0.85; }
 .gone-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

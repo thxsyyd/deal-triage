@@ -417,7 +417,7 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabl
   const ok = passes(x, strategy);
   const pending = p.status === 'Pending';
   return (
-    <li id={`card-${p.id}`} className={`card ${ok ? 'pass' : 'fail'}`}>
+    <li id={`card-${p.id}`} className={`card ${ok ? 'pass' : 'fail'}${rank !== undefined && rank <= 3 ? ' top3' : ''}`}>
       <div className="card-head">
         {rank !== undefined && <span className="rank">{rank}</span>}
         <div className="where">
@@ -442,11 +442,11 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabl
         {strategy === 'flip' ? (
           <>
             <Num label={`Max offer (${share(a.arvRule)} rule)`} value={usd(x.flip.maxOffer)} />
-            <Num label="Profit if bought at asking" value={usd(x.flip.profit)} sub={`${pct(x.flip.roiPct)} ROI`} />
+            <Num label="Profit if bought at asking" value={usd(x.flip.profit)} sub={`${pct(x.flip.roiPct)} ROI`} key_ />
           </>
         ) : (
           <>
-            <Num label="Cash-on-cash" value={pct(x.rental.cashOnCashPct)} sub={`${usd(x.rental.annualCashFlow)}/yr on ${usd(x.rental.cashInvested)} in`} />
+            <Num label="Cash-on-cash" value={pct(x.rental.cashOnCashPct)} sub={`${usd(x.rental.annualCashFlow)}/yr on ${usd(x.rental.cashInvested)} in`} key_ />
             <Num label="DSCR" value={x.rental.dscr === null ? 'no loan' : dscr2(x.rental.dscr).toFixed(2)} sub={`lender floor ${a.minDscr}`} />
           </>
         )}
@@ -471,9 +471,10 @@ function Card({ x, rank, strategy, a, open, onToggle, picked, onPick, pickDisabl
   );
 }
 
-function Num({ label, value, sub }: { label: string; value: string; sub?: string }) {
+/** `key_` marks the figure each strategy is judged by: profit for a flip, cash-on-cash for a rental. */
+function Num({ label, value, sub, key_ = false }: { label: string; value: string; sub?: string; key_?: boolean }) {
   return (
-    <div className="num">
+    <div className={`num${key_ ? ' key' : ''}`}>
       <dt>{label}</dt>
       <dd>
         {value}
