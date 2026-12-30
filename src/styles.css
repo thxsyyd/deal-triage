@@ -104,8 +104,10 @@ button { font: inherit; cursor: pointer; }
 
 @media (max-width: 520px) {
   .page { padding: 0 12px 48px; }
-  /* Three rows on a phone: sticky would cover 15% of the screen, so it scrolls away. */
-  .top { padding: 8px 0; gap: 8px; position: static; box-shadow: none; }
+  /* Three rows on a phone: sticky would cover 15% of the screen, so it scrolls away.
+     The full-bleed box-shadow from the desktop rule stays: it is what paints the
+     charcoal band edge to edge. */
+  .top { padding: 8px 0; gap: 8px; position: static; }
   .brand h1 { font-size: 18px; }
   .card.top3 { padding-left: 9px; }
   .card { padding: 12px; }

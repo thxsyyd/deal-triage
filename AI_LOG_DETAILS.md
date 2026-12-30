@@ -207,3 +207,13 @@ for keyboard users:
 
 It also caught a number in my own decision log: "finance.ts and rank.ts with
 101 tests" when those two files have 84 and 101 is the whole suite.
+
+### A phone regression I introduced, caught in the demo video
+
+While restyling toward New Western's palette, I turned off the header's drop
+shadow on phones with `box-shadow: none`. The charcoal band is painted edge to
+edge by that same box-shadow, so on phones it stopped 12 px short of each side
+and the title sat flush against its edge. My mobile check had looked for
+horizontal scrolling, not for this. Daisy spotted it in a frame of the demo
+video. Fixed by keeping the full-bleed shadow on phones and only dropping the
+sticky position; verified at 390 px.
